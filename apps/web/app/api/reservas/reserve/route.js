@@ -9,6 +9,7 @@
 
 import { NextResponse } from 'next/server';
 import { supabase, getSupabaseWithToken } from '@parkings/supabase-db';
+import { serverError, logSecurityEvent } from '../../../../src/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,7 +34,7 @@ export async function GET(request) {
       .single();
 
     if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+      return serverError(request, error);
     }
 
     return NextResponse.json(
@@ -46,7 +47,7 @@ export async function GET(request) {
       { status: 200 }
     );
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return serverError(request, err);
   }
 }
 
@@ -54,6 +55,7 @@ export async function POST(request) {
   try {
     const token = getToken(request);
     if (!token) {
+      logSecurityEvent(request, 'unauthenticated', { bucket: 'reservas' });
       return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
     }
 
@@ -109,6 +111,6 @@ export async function POST(request) {
 
     return NextResponse.json({ success: true, reserva }, { status: 201 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return serverError(request, err);
   }
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase, getSupabaseWithToken } from '@parkings/supabase-db';
+import { serverError } from '../../../../src/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ export async function GET(request) {
     .select('spot_label, user_id, expires_at')
     .eq('estacionamiento_id', Number(estacionamientoId));
 
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  if (error) return serverError(request, error);
   return NextResponse.json({ success: true, data });
 }
 
@@ -71,7 +72,7 @@ export async function POST(request) {
   if (error) {
     // Unique constraint violation → someone else just acquired it
     if (error.code === '23505') return NextResponse.json({ success: false, error: 'Esta plaza acaba de ser tomada.' }, { status: 409 });
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return serverError(request, error);
   }
 
   return NextResponse.json({ success: true, lockId: lock.id }, { status: 201 });
@@ -88,6 +89,6 @@ export async function DELETE(request) {
 
   const db = getSupabaseWithToken(token);
   const { error } = await db.from('spot_locks').delete().eq('id', lockId);
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  if (error) return serverError(request, error);
   return NextResponse.json({ success: true });
 }

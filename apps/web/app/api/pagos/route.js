@@ -11,6 +11,8 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseWithToken } from '@parkings/supabase-db';
 import { createCharge, isValidProvider } from '../../../src/lib/payments';
+import { rateLimit, clientIp } from '../../../src/lib/rateLimit';
+import { logSecurityEvent, serverError } from '../../../src/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,8 +25,18 @@ function getToken(req) {
 }
 
 export async function POST(request) {
+  // Rate limit por IP: un endpoint de pago no debería recibir ráfagas.
+  const rl = rateLimit(`pagos:${clientIp(request)}`, { max: 30, windowMs: 60_000 });
+  if (!rl.ok) {
+    logSecurityEvent(request, 'rate_limit', { bucket: 'pagos' });
+    return NextResponse.json({ success: false, error: 'Demasiadas solicitudes. Intenta en un momento.' }, { status: 429 });
+  }
+
   const token = getToken(request);
-  if (!token) return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
+  if (!token) {
+    logSecurityEvent(request, 'unauthenticated', { bucket: 'pagos' });
+    return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
+  }
 
   let body;
   try {
@@ -50,7 +62,10 @@ export async function POST(request) {
   const db = getSupabaseWithToken(token);
   const { data: authData } = await db.auth.getUser();
   const user = authData?.user ?? null;
-  if (!user) return NextResponse.json({ success: false, error: 'Token inválido.' }, { status: 401 });
+  if (!user) {
+    logSecurityEvent(request, 'invalid_token', { bucket: 'pagos' });
+    return NextResponse.json({ success: false, error: 'Token inválido.' }, { status: 401 });
+  }
 
   // ── Validaciones cuando el pago está asociado a una reserva ──
   if (reserva_id) {
@@ -63,6 +78,7 @@ export async function POST(request) {
     if (reserva) {
       // Solo el conductor de la reserva puede pagarla.
       if (reserva.conductor_id !== user.id) {
+        logSecurityEvent(request, 'forbidden', { bucket: 'pagos', reason: 'reserva_ajena', user: user.id });
         return NextResponse.json({ success: false, error: 'No puedes pagar una reserva que no es tuya.' }, { status: 403 });
       }
       // Si la reserva tiene precio fijado, el monto debe coincidir (anti-manipulación de precio).
@@ -109,6 +125,6 @@ export async function POST(request) {
     metadata: metadata || charge.raw || null,
   }).select('id, transaction_id, status').single();
 
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  if (error) return serverError(request, error);
   return NextResponse.json({ success: true, payment }, { status: 201 });
 }

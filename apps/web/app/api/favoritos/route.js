@@ -7,6 +7,7 @@
 
 import { NextResponse } from 'next/server';
 import { getSupabaseWithToken } from '@parkings/supabase-db';
+import { serverError } from '../../../src/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,7 @@ export async function GET(request) {
     .select('id, created_at, estacionamiento:estacionamientos(id, nombre, comuna, precio_hora, es_pmr, rating, lat, lng)')
     .order('created_at', { ascending: false });
 
-  if (error) return NextResponse.json({ success: false, error: error.message, data: [] }, { status: 500 });
+  if (error) return serverError(request, error, { data: [] });
   return NextResponse.json({ success: true, data: data || [] }, { status: 200 });
 }
 

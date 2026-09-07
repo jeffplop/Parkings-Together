@@ -12,6 +12,7 @@
 
 import { NextResponse } from 'next/server';
 import { getSupabaseWithToken } from '@parkings/supabase-db';
+import { serverError } from '../../../../src/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,11 +51,11 @@ export async function GET(request) {
     }
 
     const { data, error } = await query;
-    if (error) return NextResponse.json({ success: false, error: error.message, data: [] }, { status: 500 });
+    if (error) return serverError(request, error, { data: [] });
 
     return NextResponse.json({ success: true, scope, data: data || [] }, { status: 200 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message, data: [] }, { status: 500 });
+    return serverError(request, err, { data: [] });
   }
 }
 
@@ -124,6 +125,6 @@ export async function PATCH(request) {
     }
     return NextResponse.json({ success: true, reserva: result.data }, { status: 200 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return serverError(request, err);
   }
 }

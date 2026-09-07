@@ -13,6 +13,7 @@
 
 import { NextResponse } from 'next/server';
 import { supabase, getSupabaseWithToken } from '@parkings/supabase-db';
+import { serverError, logSecurityEvent } from '../../../../src/lib/security';
 
 // Forzamos runtime Node (no Edge) para máxima compatibilidad con supabase-js.
 export const runtime = 'nodejs';
@@ -76,7 +77,7 @@ export async function GET(request) {
       });
 
       if (error) {
-        return NextResponse.json({ success: false, error: error.message, data: [] }, { status: 500 });
+        return serverError(request, error, { data: [] });
       }
       // precioMin not supported in RPC — filter in-memory
       const filtered = !Number.isNaN(precioMin)
@@ -103,7 +104,7 @@ export async function GET(request) {
 
     const { data, error } = await query;
     if (error) {
-      return NextResponse.json({ success: false, error: error.message, data: [] }, { status: 500 });
+      return serverError(request, error, { data: [] });
     }
 
     let result = data || [];
@@ -123,7 +124,7 @@ export async function GET(request) {
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message, data: [] }, { status: 500 });
+    return serverError(request, err, { data: [] });
   }
 }
 
@@ -131,6 +132,7 @@ export async function POST(request) {
   try {
     const token = getToken(request);
     if (!token) {
+      logSecurityEvent(request, 'unauthenticated', { bucket: 'mapas' });
       return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
     }
 
@@ -184,7 +186,7 @@ export async function POST(request) {
     }
     return NextResponse.json({ success: true, data }, { status: 201 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return serverError(request, err);
   }
 }
 
@@ -192,6 +194,7 @@ export async function PATCH(request) {
   try {
     const token = getToken(request);
     if (!token) {
+      logSecurityEvent(request, 'unauthenticated', { bucket: 'mapas' });
       return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
     }
 
@@ -267,7 +270,7 @@ export async function PATCH(request) {
     }
     return NextResponse.json({ success: true, data }, { status: 200 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return serverError(request, err);
   }
 }
 
@@ -275,6 +278,7 @@ export async function DELETE(request) {
   try {
     const token = getToken(request);
     if (!token) {
+      logSecurityEvent(request, 'unauthenticated', { bucket: 'mapas' });
       return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
     }
 
@@ -321,6 +325,6 @@ export async function DELETE(request) {
       softDeletedIds: softDelete,
     }, { status: 200 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return serverError(request, err);
   }
 }
