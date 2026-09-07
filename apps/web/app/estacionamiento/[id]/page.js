@@ -28,7 +28,6 @@ export default function EstacionamientoDetalle() {
   const [loading, setLoading]   = useState(true);
   const [uploading, setUploading] = useState(false);
   const [lightbox, setLightbox] = useState(null);
-  const [resumenIA, setResumenIA] = useState(null); // { resumen, pros, contras } generado por IA
 
   const esOwner = parking && userId && parking.user_id === userId;
 
@@ -57,17 +56,6 @@ export default function EstacionamientoDetalle() {
       }
     } catch {
       // Sin reseñas: no es crítico, la ficha sigue visible.
-    }
-
-    // 3) Resumen inteligente de reseñas (IA) — independiente y best-effort.
-    //    Si no hay suficientes reseñas o la IA no está disponible, devuelve null
-    //    y simplemente no se muestra la tarjeta.
-    try {
-      const res = await fetch(`/api/resenas/resumen?estacionamiento_id=${id}`);
-      const data = await res.json();
-      if (data.success && data.resumen) setResumenIA(data);
-    } catch {
-      // Sin resumen IA: no es crítico.
     }
   };
 
@@ -210,35 +198,6 @@ export default function EstacionamientoDetalle() {
           {/* RESEÑAS */}
           <section className="det-card">
             <h3><i className="fa-solid fa-comments"></i> Reseñas {resumen.total > 0 && <span className="det-count">{resumen.total}</span>}</h3>
-
-            {/* Resumen inteligente generado por IA a partir de las reseñas verificadas */}
-            {resumenIA?.resumen && (
-              <div className="det-ai-summary">
-                <div className="det-ai-head">
-                  <i className="fa-solid fa-wand-magic-sparkles"></i>
-                  <strong>Resumen inteligente</strong>
-                  <span className="det-ai-tag">IA · {resumenIA.total} reseñas</span>
-                </div>
-                <p className="det-ai-text">{resumenIA.resumen}</p>
-                {(resumenIA.pros?.length > 0 || resumenIA.contras?.length > 0) && (
-                  <div className="det-ai-pc">
-                    {resumenIA.pros?.length > 0 && (
-                      <div className="det-ai-col">
-                        <span className="det-ai-col-h pro"><i className="fa-solid fa-thumbs-up"></i> A favor</span>
-                        {resumenIA.pros.map((p, i) => <span key={i} className="det-ai-chip pro">{p}</span>)}
-                      </div>
-                    )}
-                    {resumenIA.contras?.length > 0 && (
-                      <div className="det-ai-col">
-                        <span className="det-ai-col-h con"><i className="fa-solid fa-triangle-exclamation"></i> A considerar</span>
-                        {resumenIA.contras.map((c, i) => <span key={i} className="det-ai-chip con">{c}</span>)}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <span className="det-ai-foot">Generado por IA a partir de reseñas verificadas. Puede contener imprecisiones.</span>
-              </div>
-            )}
 
             {resumen.total > 0 && (
               <div className="det-rating-summary">
