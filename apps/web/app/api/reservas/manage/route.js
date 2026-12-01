@@ -13,6 +13,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseWithToken } from '@parkings/supabase-db';
 import { serverError } from '../../../../src/lib/security';
+import { validarVentanaReserva, puedeCalificar } from '../../../../src/lib/reservas';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -87,6 +88,18 @@ export async function PATCH(request) {
         if (!Number.isFinite(cal) || cal < 1 || cal > 5) {
           return NextResponse.json({ success: false, error: 'Calificación debe ser entre 1 y 5.' }, { status: 400 });
         }
+        // Corrección DEF-04: solo se califica una reserva COMPLETADA y no calificada
+        // antes. Se valida en el BFF (defensa en profundidad) para devolver un
+        // mensaje claro y no depender únicamente de la RPC de la base de datos.
+        const { data: rsv } = await db
+          .from('reservas')
+          .select('estado, calificacion')
+          .eq('id', reserva_id)
+          .single();
+        const permiso = puedeCalificar(rsv);
+        if (!permiso.ok) {
+          return NextResponse.json({ success: false, error: permiso.error }, { status: 409 });
+        }
         result = await db.rpc('calificar_reserva', {
           p_reserva_id: reserva_id,
           p_calificacion: cal,
@@ -101,9 +114,15 @@ export async function PATCH(request) {
         }
       }
         break;
-      case 'reprogramar':
+      case 'reprogramar': {
         if (!fecha_inicio || !fecha_fin) {
           return NextResponse.json({ success: false, error: 'Reprogramar requiere fecha_inicio y fecha_fin.' }, { status: 400 });
+        }
+        // Corrección DEF-03: validar la ventana temporal (término posterior al
+        // inicio y no en el pasado) antes de invocar la RPC de la base de datos.
+        const ventana = validarVentanaReserva(fecha_inicio, fecha_fin);
+        if (!ventana.ok) {
+          return NextResponse.json({ success: false, error: ventana.error }, { status: 400 });
         }
         result = await db.rpc('reprogramar_reserva', {
           p_reserva_id: reserva_id,
@@ -111,6 +130,7 @@ export async function PATCH(request) {
           p_fecha_fin: fecha_fin,
         });
         break;
+      }
       default:
         return NextResponse.json({ success: false, error: `Acción no soportada: ${action}` }, { status: 400 });
     }

@@ -46,9 +46,17 @@ async function chargeMock({ amount }) {
   return { status: 'completed', transactionId: genTransactionId('TXN'), raw: { simulated: true, amount } };
 }
 
-async function chargeEfectivo() {
+async function chargeEfectivo({ amount } = {}) {
   // El dinero se entrega en persona: la reserva queda pagada al confirmarse en sitio.
-  return { status: 'pending', transactionId: genTransactionId('CASH'), raw: { method: 'efectivo' } };
+  // Se registra el monto comprometido (igual que los demás proveedores) para dejar
+  // trazabilidad del cobro pendiente. Recibe `params` explícitamente: así la firma
+  // es coherente con createCharge() y se elimina el hallazgo SonarQube S930
+  // ("function expects no arguments, but 1 was provided").
+  return {
+    status: 'pending',
+    transactionId: genTransactionId('CASH'),
+    raw: { method: 'efectivo', amount: amount ?? null },
+  };
 }
 
 // Registro de un pago marcado como 'webpay' desde POST /api/pagos.

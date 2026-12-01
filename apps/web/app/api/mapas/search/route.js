@@ -37,6 +37,17 @@ function distanciaKm(lat1, lng1, lat2, lng2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+// Respuesta de LECTURA degradada (corrección DEF-01 — "manejo seguro de errores").
+// Ante una caída transitoria de la base de datos (p. ej. el proyecto Supabase del
+// plan gratuito en cold-start), las rutas de lectura devuelven HTTP 200 con una
+// lista vacía y la marca `degraded`, en lugar de un HTTP 500. Así el mapa y la
+// búsqueda nunca se rompen de cara al usuario; el error real se registra en el
+// servidor para su auditoría y jamás se expone el detalle interno al cliente.
+function lecturaDegradada(err) {
+  try { console.error('[api:mapas/search] lectura degradada:', err?.message || err); } catch { /* el log jamás rompe la respuesta */ }
+  return NextResponse.json({ success: true, degraded: true, data: [] }, { status: 200 });
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -77,7 +88,7 @@ export async function GET(request) {
       });
 
       if (error) {
-        return serverError(request, error, { data: [] });
+        return lecturaDegradada(error);
       }
       // precioMin not supported in RPC — filter in-memory
       const filtered = !Number.isNaN(precioMin)
@@ -104,7 +115,7 @@ export async function GET(request) {
 
     const { data, error } = await query;
     if (error) {
-      return serverError(request, error, { data: [] });
+      return lecturaDegradada(error);
     }
 
     let result = data || [];
@@ -124,7 +135,7 @@ export async function GET(request) {
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (err) {
-    return serverError(request, err, { data: [] });
+    return lecturaDegradada(err);
   }
 }
 
