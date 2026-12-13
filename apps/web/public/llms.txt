@@ -1,0 +1,32 @@
+# Parkings Together
+
+> Plataforma chilena de estacionamientos compartidos: conecta a conductores que buscan dónde estacionar con propietarios que arriendan su plaza disponible por horas. Reserva en segundos, con ubicación en mapa, perfiles verificados y reseñas.
+
+Parkings Together es un marketplace de estacionamiento peer-to-peer enfocado en Chile. Un conductor encuentra una plaza cercana por GPS o mapa, la reserva y recibe la dirección navegable; un propietario publica su estacionamiento, fija precio y horarios, y genera ingresos con un espacio que estaba vacío.
+
+## Qué resuelve
+- Conductores: dejar de dar vueltas buscando estacionamiento. Filtrado por zona, precio y disponibilidad; reserva inmediata que bloquea la plaza.
+- Propietarios: monetizar una plaza ociosa con control total de precio y horarios.
+- Incluye soporte para plazas de movilidad reducida (PMR).
+
+## Cómo funciona
+1. Ubicación: el conductor activa su GPS o busca en el mapa.
+2. Elige: selecciona la plaza según horario y presupuesto.
+3. Reserva: confirma y la plaza queda bloqueada al instante.
+4. Llega: recibe dirección navegable, sin sorpresas.
+
+## Datos clave
+- País: Chile.
+- Modelo: marketplace entre particulares (C2C).
+- Confianza: perfiles verificados, sistema de reseñas y valoración real por plaza.
+- Pagos: integración con Webpay (Transbank).
+
+## Secciones del sitio
+- Inicio: resumen y acceso rápido a "buscar cerca de mí".
+- Mapa: búsqueda de plazas por ubicación.
+- Ranking: plazas y arrendadores mejor valorados.
+- Premium: beneficios para usuarios frecuentes.
+- Registro / Ingresar: cuenta de conductor o propietario.
+
+## Contacto
+- Sitio: https://parkings-web.vercel.app

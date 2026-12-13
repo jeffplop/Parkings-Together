@@ -33,7 +33,7 @@ export const metadata = {
     url: SITE_URL,
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: "Parkings Together",
     description: "Encuentra estacionamientos cerca de ti o publica tu plaza disponible.",
   },
@@ -46,6 +46,39 @@ export const viewport = {
   colorScheme: 'dark',
 };
 
+const JSON_LD = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: 'Parkings Together',
+      url: SITE_URL,
+      logo: `${SITE_URL}/favicon.svg`,
+      description:
+        'Plataforma chilena de estacionamientos compartidos: conecta a conductores que buscan dónde estacionar con propietarios que arriendan su plaza disponible.',
+      areaServed: { '@type': 'Country', name: 'Chile' },
+      knowsAbout: ['estacionamiento', 'parking compartido', 'reserva de estacionamiento', 'movilidad reducida'],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      url: SITE_URL,
+      name: 'Parkings Together',
+      inLanguage: 'es-CL',
+      publisher: { '@id': `${SITE_URL}/#organization` },
+    },
+    {
+      '@type': 'Service',
+      name: 'Reserva de estacionamiento entre particulares',
+      serviceType: 'Marketplace de estacionamiento compartido',
+      provider: { '@id': `${SITE_URL}/#organization` },
+      areaServed: { '@type': 'Country', name: 'Chile' },
+      audience: { '@type': 'Audience', audienceType: 'Conductores y propietarios de estacionamiento' },
+    },
+  ],
+};
+
 export default function RootLayout({ children }) {
   return (
     <html lang="es">
@@ -54,6 +87,10 @@ export default function RootLayout({ children }) {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
+        />
       </head>
       <body>
         <Toaster position="top-right" toastOptions={{ style: { background: '#1e293b', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px' }, success: { iconTheme: { primary: '#10b981', secondary: '#fff' } }, error: { iconTheme: { primary: '#ef4444', secondary: '#fff' } } }} />

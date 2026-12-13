@@ -7,8 +7,8 @@ export default function robots() {
   return {
     rules: {
       userAgent: '*',
-      allow: ['/', '/mapa', '/auth'],
-      disallow: ['/api/', '/dashboard', '/profile', '/reservas'],
+      allow: ['/', '/mapa', '/ranking', '/premium', '/auth', '/privacidad', '/terminos'],
+      disallow: ['/api/', '/dashboard', '/profile', '/reservas', '/verificar'],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
     host: SITE_URL,
