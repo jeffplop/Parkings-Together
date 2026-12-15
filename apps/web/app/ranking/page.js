@@ -247,7 +247,7 @@ export default function RankingPage() {
           box-shadow: 0 0 20px rgba(245,158,11,0.1);
         }
         .rank-hero h1 { font-size: 2.6rem; font-weight: 900; margin: 0 0 14px; letter-spacing: -1.5px; color: white; line-height: 1.1; }
-        .grad { background: linear-gradient(135deg,#3b82f6,#8b5cf6,#10b981); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+        .grad { background: linear-gradient(135deg,#3b82f6,#2dd4bf,#10b981); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
         .rank-hero p { color: #94a3b8; max-width: 560px; margin: 0 auto; line-height: 1.7; font-size: 0.95rem; }
         .rank-hero strong { color: #93c5fd; }
         .rank-hero-stats { display: flex; justify-content: center; gap: 32px; margin-top: 24px; }

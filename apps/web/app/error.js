@@ -32,7 +32,7 @@ export default function Error({ error, reset }) {
           onClick={() => reset()}
           style={{
             padding: '10px 24px',
-            background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
+            background: 'linear-gradient(135deg, #3b82f6, #2dd4bf)',
             color: 'white',
             border: 'none',
             borderRadius: '12px',

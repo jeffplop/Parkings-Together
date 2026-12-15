@@ -97,7 +97,7 @@ export const PLANES = {
       nombre: 'Arrendador Pro',
       tagline: 'Maximiza ingresos sin límites',
       precioMensual: 7990,
-      color: '#8b5cf6',
+      color: '#2dd4bf',
       icon: 'fa-crown',
       destacado: true,
       tag: 'Máximo rendimiento',
@@ -132,7 +132,7 @@ export function mesesToPayback(precioMensualPro, precioPromedioReserva) {
 export const NIVELES_CONDUCTOR = [
   { id: 'novato',    label: 'Novato',            min: 0,   icon: 'fa-seedling',   color: '#64748b' },
   { id: 'regular',   label: 'Conductor Regular', min: 5,   icon: 'fa-car',        color: '#3b82f6' },
-  { id: 'frecuente', label: 'Conductor Frecuente',min: 20, icon: 'fa-bolt',       color: '#8b5cf6' },
+  { id: 'frecuente', label: 'Conductor Frecuente',min: 20, icon: 'fa-bolt',       color: '#2dd4bf' },
   { id: 'elite',     label: 'Conductor Elite',   min: 50,  icon: 'fa-star',       color: '#f59e0b' },
 ];
 

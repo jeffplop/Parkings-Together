@@ -144,7 +144,7 @@ function GamificacionSection() {
           {[
             { icon: 'fa-seedling', color: '#64748b', label: 'Novato', desc: 'Comienzas aquí', range: '0–4 reservas' },
             { icon: 'fa-car', color: '#3b82f6', label: 'Conductor Regular', desc: 'Ya conoces el sistema', range: '5–19 reservas' },
-            { icon: 'fa-bolt', color: '#8b5cf6', label: 'Conductor Frecuente', desc: 'Rutas optimizadas', range: '20–49 reservas' },
+            { icon: 'fa-bolt', color: '#2dd4bf', label: 'Conductor Frecuente', desc: 'Rutas optimizadas', range: '20–49 reservas' },
             { icon: 'fa-star', color: '#f59e0b', label: 'Conductor Elite', desc: 'Máxima experiencia', range: '50+ reservas' },
           ].map((n, i) => (
             <div key={i} className="nivel-row" style={{ '--nc': n.color }}>
@@ -424,7 +424,7 @@ export default function PremiumPage() {
         .premium-hero { text-align: center; padding: 30px 0 20px; }
         .hero-badge { display: inline-flex; align-items: center; gap: 8px; background: rgba(245,158,11,0.12); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); padding: 6px 16px; border-radius: 99px; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.5px; margin-bottom: 18px; }
         .premium-hero h1 { font-size: 2.5rem; font-weight: 900; margin: 0 0 12px; letter-spacing: -1.5px; color: white; line-height: 1.15; }
-        .grad { background: linear-gradient(135deg,#3b82f6,#8b5cf6); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+        .grad { background: linear-gradient(135deg,#3b82f6,#2dd4bf); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
         .hero-sub { color: #94a3b8; font-size: 1rem; max-width: 600px; margin: 0 auto 28px; line-height: 1.7; }
         .hero-sub strong { color: #93c5fd; }
 
@@ -435,7 +435,7 @@ export default function PremiumPage() {
         .ciclo-toggle .on { color: white; }
         .switch { width: 52px; height: 28px; border-radius: 99px; background: #1e293b; border: 1px solid rgba(255,255,255,0.1); position: relative; cursor: pointer; padding: 0; flex-shrink: 0; }
         .knob { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #3b82f6; transition: left 0.25s; }
-        .knob.right { left: 26px; background: #8b5cf6; }
+        .knob.right { left: 26px; background: #2dd4bf; }
         .save-pill { font-style: normal; background: rgba(16,185,129,0.15); color: #34d399; font-size: 0.7rem; padding: 2px 8px; border-radius: 8px; margin-left: 4px; font-weight: 800; }
 
         /* PLANES */
@@ -468,7 +468,7 @@ export default function PremiumPage() {
         .benefit-note { display: block; font-size: 0.75rem; color: #64748b; font-style: normal; margin-top: 2px; }
 
         /* CALCULADORA */
-        .calc-wrap { background: linear-gradient(135deg, rgba(59,130,246,0.08), rgba(139,92,246,0.06)); border: 1px solid rgba(59,130,246,0.2); border-radius: 20px; padding: 28px 30px; margin: 10px auto 40px; max-width: 760px; }
+        .calc-wrap { background: linear-gradient(135deg, rgba(59,130,246,0.08), rgba(45,212,191,0.06)); border: 1px solid rgba(59,130,246,0.2); border-radius: 20px; padding: 28px 30px; margin: 10px auto 40px; max-width: 760px; }
         .calc-wrap h3 { color: white; font-size: 1.1rem; font-weight: 800; margin: 0 0 6px; display: flex; align-items: center; gap: 10px; }
         .calc-sub { color: #94a3b8; font-size: 0.88rem; margin: 0 0 18px; }
         .calc-slider-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; color: #64748b; font-size: 0.8rem; }
@@ -546,11 +546,11 @@ export default function PremiumPage() {
         }
 
         /* RANKING PROMO */
-        .ranking-promo { display: flex; align-items: center; gap: 30px; background: linear-gradient(135deg, rgba(59,130,246,0.1), rgba(139,92,246,0.08)); border: 1px solid rgba(139,92,246,0.2); border-radius: 24px; padding: 36px; margin: 20px 0 50px; }
+        .ranking-promo { display: flex; align-items: center; gap: 30px; background: linear-gradient(135deg, rgba(59,130,246,0.1), rgba(45,212,191,0.08)); border: 1px solid rgba(45,212,191,0.2); border-radius: 24px; padding: 36px; margin: 20px 0 50px; }
         .rp-text { flex: 1; }
         .rp-text h2 { font-size: 1.4rem; font-weight: 900; color: white; margin: 0 0 10px; display: flex; align-items: center; gap: 10px; text-align: left; }
         .rp-text p { color: #94a3b8; line-height: 1.6; margin: 0 0 18px; font-size: 0.92rem; }
-        .rp-btn { background: linear-gradient(135deg,#3b82f6,#8b5cf6); color: white; border: none; padding: 12px 22px; border-radius: 12px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s; font-size: 0.9rem; }
+        .rp-btn { background: linear-gradient(135deg,#3b82f6,#2dd4bf); color: white; border: none; padding: 12px 22px; border-radius: 12px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s; font-size: 0.9rem; }
         .rp-btn:hover { transform: translateX(3px); box-shadow: 0 10px 25px rgba(99,102,241,0.4); }
         .rp-podium { display: flex; align-items: flex-end; gap: 8px; height: 110px; flex-shrink: 0; }
         .podium-bar { width: 46px; border-radius: 10px 10px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 8px; color: white; font-weight: 900; gap: 4px; font-size: 0.85rem; }

@@ -40,7 +40,7 @@ export default function NotFound() {
         </p>
         <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
           <Link href="/" style={{
-            padding: '10px 22px', background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
+            padding: '10px 22px', background: 'linear-gradient(135deg, #3b82f6, #2dd4bf)',
             color: 'white', borderRadius: '12px', fontWeight: 700, fontSize: '0.9rem', textDecoration: 'none',
           }}>
             <i className="fa-solid fa-house" style={{ marginRight: '8px' }} /> Ir al inicio

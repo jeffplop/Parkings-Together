@@ -266,7 +266,7 @@ export default function EstacionamientoDetalle() {
             <div className="det-stat"><i className="fa-solid fa-calendar-check" style={{ color: '#3b82f6' }}></i><div><strong>{reservasCount}</strong><span>Reservas totales</span></div></div>
             <div className="det-stat"><i className="fa-solid fa-star" style={{ color: '#fbbf24' }}></i><div><strong>{resumen.total ? resumen.promedio.toFixed(1) : '—'}</strong><span>Calificación</span></div></div>
             <div className="det-stat"><i className="fa-solid fa-comments" style={{ color: '#10b981' }}></i><div><strong>{resumen.total}</strong><span>Reseñas</span></div></div>
-            <div className="det-stat"><i className="fa-solid fa-square-parking" style={{ color: '#a855f7' }}></i><div><strong>{cupos}/{parking.total_spots}</strong><span>Disponibles</span></div></div>
+            <div className="det-stat"><i className="fa-solid fa-square-parking" style={{ color: '#2dd4bf' }}></i><div><strong>{cupos}/{parking.total_spots}</strong><span>Disponibles</span></div></div>
           </div>
           {esOwner && (
             <div className="det-card">

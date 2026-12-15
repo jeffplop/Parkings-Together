@@ -587,11 +587,11 @@ export default function ProfilePage() {
         .info-card-icon { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1rem; background: rgba(59, 130, 246, 0.12); color: #60a5fa; flex-shrink: 0; }
         .info-card-icon.role { background: rgba(245, 158, 11, 0.12); color: #f59e0b; }
         .info-card-icon.date { background: rgba(16, 185, 129, 0.12); color: #10b981; }
-        .info-card-icon.id { background: rgba(139, 92, 246, 0.12); color: #a78bfa; }
+        .info-card-icon.id { background: rgba(45, 212, 191, 0.12); color: #2dd4bf; }
         .info-card-data { display: flex; flex-direction: column; min-width: 0; }
         .info-label { font-size: 0.65rem; color: #64748b; font-weight: 700; letter-spacing: 1px; }
         .info-value { font-size: 0.95rem; color: white; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .info-value.mono { font-family: 'Courier New', monospace; font-size: 0.85rem; color: #a78bfa; }
+        .info-value.mono { font-family: 'Courier New', monospace; font-size: 0.85rem; color: #2dd4bf; }
 
         /* Forms */
         .cyber-form { display: flex; flex-direction: column; gap: 20px; max-width: 500px; margin-top: 30px; }

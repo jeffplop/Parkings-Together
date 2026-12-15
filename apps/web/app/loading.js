@@ -133,7 +133,7 @@ export default function Loading() {
 
         .progress-bar-fill {
           height: 100%;
-          background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+          background: linear-gradient(90deg, #3b82f6, #2dd4bf);
           width: 50%;
           border-radius: 4px;
           animation: loadProgress 2s ease-in-out infinite;

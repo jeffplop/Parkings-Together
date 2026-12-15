@@ -29,7 +29,7 @@ const LogoSVG = ({ className }) => (
         y2="100%"
       >
         <stop offset="0%" stopColor="#3B82F6" />
-        <stop offset="100%" stopColor="#8B5CF6" />
+        <stop offset="100%" stopColor="#2DD4BF" />
       </linearGradient>
     </defs>
 

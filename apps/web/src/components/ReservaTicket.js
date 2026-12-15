@@ -18,7 +18,7 @@ const SITE = process.env.NEXT_PUBLIC_SITE_URL || '';
 const ESTADO_COLOR = {
   pendiente:  '#f59e0b',
   confirmada: '#3b82f6',
-  activa:     '#8b5cf6',
+  activa:     '#2dd4bf',
   completada: '#10b981',
   cancelada:  '#ef4444',
 };
