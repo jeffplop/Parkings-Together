@@ -304,3 +304,14 @@ a {
 .leaflet-tooltip.landing-tip { background: rgba(10,17,32,0.96); border: 1px solid rgba(245,158,11,0.3); color: #f8fafc; border-radius: 10px; padding: 7px 11px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); font-size: 0.82rem; font-weight: 500; }
 .leaflet-tooltip.landing-tip b { color: #fbbf24; }
 .leaflet-tooltip-top.landing-tip::before { border-top-color: rgba(10,17,32,0.96); }
+
+
+/* ╔══════════════════════════════════════╗
+   ║   COOKIE CONSENT BANNER (GA4)         ║
+   ╚══════════════════════════════════════╝ */
+
+.cookie-banner { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 2000; width: calc(100% - 32px); max-width: 640px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: space-between; background: rgba(15,23,42,0.96); backdrop-filter: blur(12px); border: 1px solid var(--glass-border); border-radius: 16px; padding: 16px 20px; box-shadow: 0 16px 40px rgba(0,0,0,0.5); }
+.cookie-banner p { color: var(--text-dim); font-size: 0.85rem; line-height: 1.55; margin: 0; flex: 1 1 280px; }
+.cookie-banner a { color: var(--primary-light); }
+.cookie-actions { display: flex; gap: 10px; flex-shrink: 0; }
+.cookie-actions button { padding: 9px 18px; font-size: 0.82rem; }
