@@ -188,7 +188,7 @@ function AuthForm() {
           <i className={isLogin ? 'fa-solid fa-fingerprint' : 'fa-solid fa-user-plus'}></i>
         </div>
         <h2>{isLogin ? 'Iniciar sesión' : 'Crear mi cuenta'}</h2>
-        <p className="auth-subtitle">Estacionamientos compartidos · Simple y seguro</p>
+        <p className="auth-subtitle">Estaciona sin dar vueltas · gana con tu espacio</p>
 
         {/* ── Step indicator (register only) ── */}
         {!isLogin && (
@@ -238,7 +238,7 @@ function AuthForm() {
                 <span>Busca y reserva estacionamientos cerca de ti</span>
                 {rol === 'cliente' && <div className="role-check"><i className="fa-solid fa-circle-check"></i></div>}
               </button>
-              <button type="button" className={`role-card ${rol === 'arrendador' ? 'active' : ''}`} onClick={() => setRol('arrendador')}>
+              <button type="button" className={`role-card arrendador ${rol === 'arrendador' ? 'active' : ''}`} onClick={() => setRol('arrendador')}>
                 <div className="role-card-icon arrendador"><i className="fa-solid fa-square-parking"></i></div>
                 <strong>Arrendador</strong>
                 <span>Publica tu estacionamiento y genera ingresos</span>
@@ -255,7 +255,8 @@ function AuthForm() {
         {!isLogin && step === 2 && (
           <div className="auth-form">
             <p className="step-title">
-              {rol === 'cliente' ? '👤 Tus datos personales' : '🏢 Datos del arrendador'}
+              <i className={`fa-solid ${rol === 'cliente' ? 'fa-user' : 'fa-building'}`}></i>{' '}
+              {rol === 'cliente' ? 'Tus datos personales' : 'Datos del arrendador'}
             </p>
             <div className="name-row">
               <div className="input-field-row">
@@ -349,7 +350,7 @@ function AuthForm() {
         {/* ══════════ REGISTER — STEP 3: CUENTA ══════════ */}
         {!isLogin && step === 3 && (
           <div className="auth-form">
-            <p className="step-title">🔐 Datos de acceso</p>
+            <p className="step-title"><i className="fa-solid fa-lock"></i> Datos de acceso</p>
             <div className="input-wrap">
               <i className="fa-solid fa-envelope icon"></i>
               <input type="email" placeholder="Correo electrónico" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
@@ -446,10 +447,11 @@ const sharedStyles = `
   .role-card span { font-size: 0.8rem; color: #64748b; }
   .role-card:hover { background: rgba(255,255,255,0.04); border-color: rgba(59,130,246,0.3); }
   .role-card.active { background: rgba(59,130,246,0.1); border-color: #3b82f6; box-shadow: 0 0 20px rgba(59,130,246,0.15); }
+  .role-card.arrendador.active { background: rgba(245,158,11,0.1); border-color: #f59e0b; box-shadow: 0 0 20px rgba(245,158,11,0.15); }
   .role-card-icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(59,130,246,0.15); color: #60a5fa; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; margin-bottom: 8px; }
-  .role-card-icon.arrendador { background: rgba(16,185,129,0.15); color: #34d399; }
+  .role-card-icon.arrendador { background: rgba(245,158,11,0.15); color: #fbbf24; }
   .role-check { position: absolute; top: 16px; right: 16px; color: #3b82f6; font-size: 1.2rem; }
-  .role-check.arrendador { color: #10b981; }
+  .role-check.arrendador { color: #f59e0b; }
 
   /* Vehicle selector */
   .vehicle-selector { margin-bottom: 16px; }
