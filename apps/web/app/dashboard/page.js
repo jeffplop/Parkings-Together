@@ -428,14 +428,14 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="analytics-card">
-            <div className="analytics-icon amber"><i className="fa-solid fa-clock"></i></div>
+            <div className="analytics-icon purple"><i className="fa-solid fa-clock"></i></div>
             <div className="analytics-data">
               <span className="analytics-label">PENDIENTES</span>
               <span className="analytics-value">{reservasRecibidas.filter(r=>r.estado==='pendiente').length}</span>
             </div>
           </div>
           <div className="analytics-card">
-            <div className="analytics-icon purple"><i className="fa-solid fa-peso-sign"></i></div>
+            <div className="analytics-icon amber"><i className="fa-solid fa-peso-sign"></i></div>
             <div className="analytics-data">
               <span className="analytics-label">INGRESOS (MES)</span>
               <span className="analytics-value">${reservasRecibidas.filter(r=>r.estado==='completada'&&new Date(r.created_at).getMonth()===new Date().getMonth()).reduce((acc,r)=>acc+Number(r.precio_total||0),0).toLocaleString('es-CL')}</span>
@@ -751,13 +751,13 @@ export default function DashboardPage() {
               <div className="form-block">
                 <label className="field-label">
                   <span className="field-step">5</span>
-                  <i className="fa-solid fa-camera" style={{ color: '#a78bfa', margin: '0 8px' }}></i>
+                  <i className="fa-solid fa-camera" style={{ color: '#60a5fa', margin: '0 8px' }}></i>
                   Fotos del estacionamiento <span className="field-optional">(opcional)</span>
                 </label>
                 <p className="field-hint" style={{ marginTop: 0, marginBottom: '12px' }}>
                   Agrega fotos para que los conductores conozcan tu espacio. Sube varias a la vez.
                 </p>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '14px 18px', background: 'rgba(139,92,246,0.08)', border: '1px dashed rgba(139,92,246,0.3)', borderRadius: '12px', cursor: 'pointer', color: '#a78bfa', fontWeight: 700, fontSize: '0.9rem', transition: '0.2s' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '14px 18px', background: 'rgba(59,130,246,0.08)', border: '1px dashed rgba(59,130,246,0.3)', borderRadius: '12px', cursor: 'pointer', color: '#60a5fa', fontWeight: 700, fontSize: '0.9rem', transition: '0.2s' }}>
                   <i className="fa-solid fa-cloud-arrow-up" style={{ fontSize: '1.2rem' }}></i>
                   {uploadingPhotos ? 'Subiendo fotos...' : 'Seleccionar fotos'}
                   <input type="file" multiple accept="image/*" style={{ display: 'none' }} onChange={e => handlePhotoUpload(e.target.files)} disabled={uploadingPhotos} />
@@ -1039,7 +1039,7 @@ export default function DashboardPage() {
         .analytics-icon.blue { background: rgba(59,130,246,0.12); color: #60a5fa; }
         .analytics-icon.green { background: rgba(16,185,129,0.12); color: #10b981; }
         .analytics-icon.amber { background: rgba(245,158,11,0.12); color: #f59e0b; }
-        .analytics-icon.purple { background: rgba(139,92,246,0.12); color: #a78bfa; }
+        .analytics-icon.purple { background: rgba(45,212,191,0.12); color: #2dd4bf; }
         .analytics-data { display: flex; flex-direction: column; gap: 2px; }
         .analytics-label { font-size: 0.65rem; color: #64748b; font-weight: 700; letter-spacing: 1px; }
         .analytics-value { font-size: 1.3rem; color: #f8fafc; font-weight: 900; }
@@ -1066,7 +1066,7 @@ export default function DashboardPage() {
         .kpi-icon.blue { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
         .kpi-icon.green { background: rgba(16, 185, 129, 0.15); color: #10b981; }
         .kpi-icon.amber { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
-        .kpi-icon.purple { background: rgba(139, 92, 246, 0.15); color: #a78bfa; }
+        .kpi-icon.purple { background: rgba(45, 212, 191, 0.15); color: #2dd4bf; }
         .kpi-data { display: flex; flex-direction: column; }
         .kpi-value { font-size: 1.6rem; font-weight: 900; color: white; line-height: 1; }
         .kpi-label { font-size: 0.75rem; color: #64748b; font-weight: 600; margin-top: 3px; }
