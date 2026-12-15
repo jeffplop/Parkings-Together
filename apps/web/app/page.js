@@ -48,6 +48,14 @@ export default function HomePage() {
   const [estHours, setEstHours] = useState(4);
   const [estPrice, setEstPrice] = useState(1500);
   const estMonthly = estHours * estPrice * 26; // ~26 días con uso al mes
+  const [reviews, setReviews] = useState([]);
+
+  useEffect(() => {
+    supabase
+      .rpc('obtener_resenas_destacadas', { p_limit: 6 })
+      .then(({ data }) => { if (Array.isArray(data)) setReviews(data); })
+      .catch(() => {}); // si la función aún no está aplicada, la sección simplemente no se muestra
+  }, []);
 
   useEffect(() => {
     supabase
@@ -283,6 +291,10 @@ export default function HomePage() {
           <p>Estas son plazas reales publicadas por la comunidad. Explora el mapa, o entra para reservar la que te sirva.</p>
         </div>
         <LandingMap />
+        <div className="map-legend" aria-hidden="true">
+          <span className="legend-item"><span className="legend-pin amber"></span> Plaza disponible</span>
+          <span className="legend-item"><span className="legend-pin blue"></span> Accesible PMR <i className="fa-solid fa-wheelchair"></i></span>
+        </div>
         <div className="livemap-cta">
           <button onClick={handleGPS} className="btn-cyber-primary" disabled={gpsLoading}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', border: 'none', cursor: 'pointer' }}>
@@ -292,6 +304,45 @@ export default function HomePage() {
           <Link href="/mapa" className="btn-cyber-secondary">Ver el mapa completo</Link>
         </div>
       </section>
+
+      <section className="pmr-section" aria-labelledby="pmr-title">
+        <div className="pmr-banner">
+          <div className="pmr-icon"><i className="fa-solid fa-wheelchair" aria-hidden="true"></i></div>
+          <div className="pmr-text">
+            <h3 id="pmr-title">Accesibilidad para movilidad reducida</h3>
+            <p>Las plazas aptas para personas con movilidad reducida (PMR) van marcadas y se pueden filtrar en el mapa. Estacionar accesible no debería ser una lotería.</p>
+          </div>
+          <Link href="/mapa" className="btn-cyber-secondary pmr-cta">Ver plazas PMR</Link>
+        </div>
+      </section>
+
+      {reviews.length > 0 && (
+        <section className="reviews-section" aria-labelledby="reviews-title">
+          <div className="reviews-head">
+            <span className="faq-kicker">La comunidad</span>
+            <h2 id="reviews-title">Lo que dicen quienes ya reservaron</h2>
+          </div>
+          <div className="reviews-grid">
+            {reviews.map((rv) => (
+              <figure key={rv.id} className="review-card">
+                <div className="review-stars" aria-label={`${rv.calificacion} de 5 estrellas`}>
+                  {'★'.repeat(rv.calificacion)}
+                  <span className="review-stars-dim">{'★'.repeat(Math.max(0, 5 - rv.calificacion))}</span>
+                </div>
+                <blockquote>{rv.comentario}</blockquote>
+                <figcaption>
+                  <span className="review-author">{rv.autor_nombre || 'Usuario'}</span>
+                  {(rv.estacionamiento_nombre || rv.comuna) && (
+                    <span className="review-meta">
+                      {[rv.estacionamiento_nombre, rv.comuna].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="faq-section" aria-labelledby="faq-title">
         <div className="faq-head">
@@ -426,6 +477,35 @@ export default function HomePage() {
         .livemap-head h2 { color: #f8fafc; font-weight: 800; font-size: 1.9rem; margin: 6px 0 8px; }
         .livemap-head p { color: #94a3b8; font-size: 0.97rem; line-height: 1.6; max-width: 54ch; margin: 0 auto; }
         .livemap-cta { display: flex; gap: 14px; justify-content: center; margin-top: 26px; flex-wrap: wrap; }
+        .map-legend { display: flex; justify-content: center; gap: 24px; margin-top: 16px; flex-wrap: wrap; }
+        .legend-item { display: inline-flex; align-items: center; gap: 8px; color: #94a3b8; font-size: 0.85rem; font-weight: 500; }
+        .legend-item i { color: #60a5fa; font-size: 0.8rem; }
+        .legend-pin { width: 13px; height: 13px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid #0a1120; display: inline-block; }
+        .legend-pin.amber { background: #f59e0b; }
+        .legend-pin.blue { background: #3b82f6; }
+        .pmr-section { width: 100%; max-width: 1100px; padding: 6px 5% 30px; position: relative; z-index: 5; }
+        .pmr-banner { display: flex; align-items: center; gap: 22px; padding: 24px 28px; border-radius: 20px; background: linear-gradient(120deg, rgba(59,130,246,0.12), rgba(15,23,42,0.35)); border: 1px solid rgba(59,130,246,0.25); }
+        .pmr-icon { flex-shrink: 0; width: 58px; height: 58px; border-radius: 16px; background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.3); display: flex; align-items: center; justify-content: center; color: #60a5fa; font-size: 1.55rem; }
+        .pmr-text { flex: 1; }
+        .pmr-text h3 { color: #f8fafc; font-weight: 800; font-size: 1.14rem; margin-bottom: 6px; }
+        .pmr-text p { color: #94a3b8; font-size: 0.92rem; line-height: 1.6; margin: 0; }
+        .pmr-cta { flex-shrink: 0; }
+        @media (max-width: 640px) {
+          .pmr-banner { flex-direction: column; text-align: center; }
+          .pmr-cta { width: 100%; }
+        }
+        .reviews-section { width: 100%; max-width: 1100px; padding: 20px 5% 80px; position: relative; z-index: 5; }
+        .reviews-head { text-align: center; margin-bottom: 34px; }
+        .reviews-head h2 { color: #f8fafc; font-weight: 800; font-size: 1.9rem; margin-top: 6px; }
+        .reviews-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px; }
+        .review-card { background: rgba(15,23,42,0.5); border: 1px solid rgba(255,255,255,0.06); border-radius: 18px; padding: 26px 24px; display: flex; flex-direction: column; gap: 14px; margin: 0; transition: border-color 0.3s, transform 0.3s; }
+        .review-card:hover { border-color: rgba(245,158,11,0.3); transform: translateY(-4px); }
+        .review-stars { color: #f59e0b; font-size: 1rem; letter-spacing: 2px; }
+        .review-stars-dim { color: rgba(255,255,255,0.15); }
+        .review-card blockquote { color: #cbd5e1; font-size: 0.96rem; line-height: 1.65; margin: 0; flex: 1; }
+        .review-card figcaption { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 14px; }
+        .review-author { color: #f8fafc; font-weight: 700; font-size: 0.92rem; }
+        .review-meta { color: #64748b; font-size: 0.8rem; }
         .faq-section { width: 100%; max-width: 760px; padding: 20px 5% 90px; position: relative; z-index: 5; }
         .faq-head { margin-bottom: 36px; }
         .faq-kicker { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--primary-light); margin-bottom: 10px; }
