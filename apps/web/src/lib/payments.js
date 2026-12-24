@@ -65,7 +65,9 @@ async function chargeEfectivo({ amount } = {}) {
 // `src/lib/webpay.js` + `app/api/pagos/webpay/{init,return}` (ver la cabecera de
 // este archivo). Esta función solo deja constancia del pago asociado a la reserva
 // cuando el flujo con redirección no se ha usado.
-async function chargeWebpay() {
+async function chargeWebpay({ amount } = {}) {
+  // Recibe `params` explícitamente (firma coherente con createCharge): elimina el
+  // hallazgo SonarQube S930 también en este proveedor y deja trazado el monto.
   if (!isWebpayConfigured()) {
     return {
       status: 'completed',
@@ -73,6 +75,7 @@ async function chargeWebpay() {
       raw: {
         simulated: true,
         provider: 'webpay',
+        amount: amount ?? null,
         note: 'Registro simulado. El cobro real se hace en /api/pagos/webpay/init.',
       },
     };
@@ -83,6 +86,7 @@ async function chargeWebpay() {
     transactionId: genTransactionId('WP'),
     raw: {
       configured: true,
+      amount: amount ?? null,
       note: 'Registro simulado. El cobro real se hace en /api/pagos/webpay/init.',
     },
   };
