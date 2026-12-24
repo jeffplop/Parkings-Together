@@ -23,3 +23,6 @@ yarn-error.log*
 .claude/settings.json
 # Reportes de cobertura (regenerables con: npx jest --coverage)
 coverage/
+
+# Pruebas en navegador (Playwright)
+apps/web/e2e/.resultados/

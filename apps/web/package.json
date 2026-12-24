@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "next build",
+    "build": "next build && node scripts/csp-estatica.mjs",
     "start": "next start",
     "test": "node --test tests/api.test.js",
     "test:unit": "jest",
-    "lint": "next lint --dir . || eslint ."
+    "lint": "eslint .",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.8.0",

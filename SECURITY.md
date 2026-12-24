@@ -20,6 +20,7 @@ aplicación.**
 | **Autorización** | Políticas **RLS** de PostgreSQL que evalúan `auth.uid()` sobre el JWT. Aunque una ruta del backend tuviera un fallo lógico, la base de datos rechaza la operación. |
 | **Integridad transaccional** | Funciones `SECURITY DEFINER` con `FOR UPDATE` (ver `sql/004_security_hardening.sql`): la doble reserva es imposible por diseño, no por validación en código. |
 | **Superficie de escritura** | Ninguna clave de servicio (`SERVICE_ROLE`) se expone al frontend. Las escrituras reenvían el JWT del usuario real. |
+| **Navegador** | Content-Security-Policy estricta: solo se ejecutan los scripts que generó el build ([ADR 0003](docs/adr/0003-csp-huellas-y-nonce.md)). |
 | **Entrada** | Validación por esquemas con Zod en formularios; *rate limiting* en rutas sensibles. |
 | **Secretos** | `.gitignore` bloquea `.env` y `.env.*` (excepto `.env.example`). Ver el incidente histórico más abajo. |
 

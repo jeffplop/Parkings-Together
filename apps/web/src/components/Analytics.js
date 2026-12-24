@@ -8,6 +8,8 @@ import Script from 'next/script';
 //   • Con GA_ID: muestra un banner de consentimiento y SOLO carga gtag si el
 //     usuario acepta (privacidad por defecto). El estado se guarda en
 //     localStorage para no volver a preguntar.
+//   • La configuración de gtag se hace aquí y no en un <script> en línea, porque la
+//     CSP del sitio solo ejecuta los scripts en línea que genera el build.
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 
 export default function Analytics() {
@@ -24,6 +26,15 @@ export default function Analytics() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!GA_ID || consent !== true) return;
+    window.dataLayer = window.dataLayer || [];
+    // gtag.js espera el objeto `arguments`, no un arreglo.
+    function gtag() { window.dataLayer.push(arguments); }
+    gtag('js', new Date());
+    gtag('config', GA_ID);
+  }, [consent]);
+
   if (!GA_ID) return null;
 
   const decide = (value) => {
@@ -34,15 +45,7 @@ export default function Analytics() {
   return (
     <>
       {consent === true && (
-        <>
-          <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="afterInteractive" />
-          <Script id="ga4-init" strategy="afterInteractive">
-            {`window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('config', '${GA_ID}', { anonymize_ip: true });`}
-          </Script>
-        </>
+        <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="afterInteractive" />
       )}
 
       {consent === null && (

@@ -1,17 +1,37 @@
+import { construirCsp, scripts } from './src/lib/csp.mjs';
+
+const desarrollo = process.env.NODE_ENV === 'development';
+const analitica = Boolean(process.env.NEXT_PUBLIC_GA_ID);
+
+// Política base para todo el sitio. Las páginas estáticas la endurecen con huellas
+// (scripts/csp-estatica.mjs) y las dinámicas con un nonce (middleware.js).
+const cspBase = construirCsp({
+  scriptSrc: scripts.base({ desarrollo, analitica }),
+  desarrollo,
+  https: Boolean(process.env.VERCEL),
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  microservicios: [
+    process.env.NEXT_PUBLIC_MS_AUTH_URL,
+    process.env.NEXT_PUBLIC_MS_MAPAS_URL,
+    process.env.NEXT_PUBLIC_MS_RESERVAS_URL,
+  ],
+  analitica,
+});
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   // El web consume @parkings/supabase-db desde sus route handlers de mismo origen
   // (app/api), por lo que debe transpilar el paquete del workspace.
   transpilePackages: ["@parkings/supabase-db"],
-  // Cabeceras de seguridad estáticas. Vercel ya añade Strict-Transport-Security (HSTS).
-  // La Content-Security-Policy se aplica en middleware.js, porque en producción
-  // usa un nonce por request para endurecer `script-src` (ver ese archivo).
+  // Cabeceras de seguridad. Vercel ya añade Strict-Transport-Security (HSTS).
   async headers() {
     return [
       {
         source: "/:path*",
         headers: [
+          { key: "Content-Security-Policy", value: cspBase },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

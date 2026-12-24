@@ -4,7 +4,7 @@ module.exports = {
   // can instantiate without throwing on Node < 22 or in Jest sandboxes.
   setupFiles: ['./jest.setup.js'],
   transform: {
-    '^.+\\.js$': 'babel-jest',
+    '^.+\\.m?js$': 'babel-jest',
   },
   testMatch: ['**/tests/**/*.circuitbreaker.test.js', '**/tests/**/*.test.js'],
   testPathIgnorePatterns: ['/node_modules/', 'apps/web/tests/api.test.js'],

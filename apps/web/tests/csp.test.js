@@ -1,0 +1,89 @@
+/** @jest-environment node */
+import { createHash } from 'node:crypto';
+import { construirCsp, scripts } from '../src/lib/csp.mjs';
+import { agregarCsp, huellasDe } from '../src/lib/cspHuellas.mjs';
+
+const sha256 = (t) => createHash('sha256').update(t, 'utf8').digest('base64');
+const base = { scriptSrc: scripts.base(), https: true, supabaseUrl: 'https://proyecto.supabase.co' };
+const directiva = (csp, nombre) =>
+  csp.split('; ').find((d) => d.startsWith(`${nombre} `))?.slice(nombre.length + 1).split(' ');
+
+describe('variantes de script-src', () => {
+  test('las estrictas nunca permiten scripts en línea arbitrarios ni eval', () => {
+    for (const lista of [scripts.nonce('abc'), scripts.huellas(['xyz='])]) {
+      expect(lista).not.toContain("'unsafe-inline'");
+      expect(lista).not.toContain("'unsafe-eval'");
+    }
+  });
+
+  test('sin nonce falla, en vez de dejar el sitio sin scripts', () => {
+    expect(() => scripts.nonce(undefined)).toThrow(/nonce/);
+  });
+
+  test('eval solo se habilita en desarrollo', () => {
+    expect(scripts.base()).not.toContain("'unsafe-eval'");
+    expect(scripts.base({ desarrollo: true })).toContain("'unsafe-eval'");
+  });
+});
+
+describe('construirCsp', () => {
+  test('permite Supabase por HTTPS y por WebSocket (chat en vivo)', () => {
+    const conexiones = directiva(construirCsp(base), 'connect-src');
+    expect(conexiones).toContain('https://proyecto.supabase.co');
+    expect(conexiones).toContain('wss://proyecto.supabase.co');
+  });
+
+  test('permite enviar el formulario de pago a Transbank', () => {
+    const destinos = directiva(construirCsp(base), 'form-action');
+    expect(destinos).toContain('https://webpay3g.transbank.cl');
+    expect(destinos).toContain('https://webpay3gint.transbank.cl');
+  });
+
+  test('los orígenes de analítica solo aparecen si GA4 está configurado', () => {
+    expect(construirCsp(base)).not.toMatch(/google-analytics|googletagmanager/);
+    const con = construirCsp({ ...base, scriptSrc: scripts.base({ analitica: true }), analitica: true });
+    expect(directiva(con, 'script-src')).toContain('https://www.googletagmanager.com');
+    expect(directiva(con, 'connect-src')).toContain('https://*.google-analytics.com');
+  });
+
+  test('ignora URLs de microservicios vacías o mal escritas', () => {
+    const conexiones = directiva(
+      construirCsp({ ...base, microservicios: [undefined, '', 'no-es-url', 'https://ms.example.com/api/v1'] }),
+      'connect-src',
+    );
+    expect(conexiones).toContain('https://ms.example.com');
+    expect(conexiones.join(' ')).not.toMatch(/undefined|null|no-es-url/);
+  });
+
+  test('solo fuerza HTTPS cuando el sitio se sirve por HTTPS', () => {
+    expect(construirCsp(base)).toContain('upgrade-insecure-requests');
+    expect(construirCsp({ ...base, https: false })).not.toContain('upgrade-insecure-requests');
+  });
+});
+
+describe('huellas de las páginas estáticas', () => {
+  const pagina =
+    '<!DOCTYPE html><html><head><meta charSet="utf-8"/>' +
+    '<script type="application/ld+json">{"@type":"WebSite"}</script></head><body>' +
+    '<script src="/_next/static/chunks/a.js" async=""></script>' +
+    '<script>self.__next_f.push([1,"ñandú"])</script>' +
+    '<script>self.__next_f.push([1,"ñandú"])</script></body></html>';
+
+  test('cubre los scripts en línea ejecutables y nada más', () => {
+    expect(huellasDe(pagina)).toEqual([sha256('self.__next_f.push([1,"ñandú"])')]);
+  });
+
+  test('la CSP queda antes que cualquier script y sin unsafe-inline', () => {
+    const html = agregarCsp(pagina);
+    expect(html.indexOf('http-equiv="Content-Security-Policy"')).toBeLessThan(html.indexOf('<script'));
+    expect(html.match(/content="(script-src[^"]*)"/)[1]).not.toContain('unsafe-inline');
+  });
+
+  test('aplicarla dos veces no la duplica', () => {
+    expect(agregarCsp(agregarCsp(pagina))).toBe(agregarCsp(pagina));
+  });
+
+  test('avisa si la página no tiene <head>', () => {
+    expect(() => agregarCsp('<html></html>')).toThrow(/head/);
+  });
+});
