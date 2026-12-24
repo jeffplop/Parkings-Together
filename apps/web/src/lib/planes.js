@@ -11,6 +11,9 @@
 
 export const COMISION_PLATAFORMA = 8; // % incluido en precio mostrado, plan Free
 
+/** Comisión que paga el anfitrión por cada reserva, según su plan (%). */
+export const COMISION_ANFITRION = Object.freeze({ free: 15, plus: 8, premium: 5 });
+
 export const PLANES = {
   conductor: [
     {

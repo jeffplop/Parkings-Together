@@ -61,3 +61,21 @@ export function serverError(request, err, extra = {}) {
     { status: 500 },
   );
 }
+
+/**
+ * Traduce el error de una RPC. Los `RAISE EXCEPTION` (código P0001) están escritos para
+ * la persona; cualquier otro es un detalle interno y no sale del servidor.
+ */
+export function errorDeRpc(request, error) {
+  if (error.code === '23P01') { // la base no deja repetir plaza en el mismo horario (sql/017)
+    return NextResponse.json({ success: false, error: 'Otra persona acaba de tomar esa plaza en ese horario.' }, { status: 409 });
+  }
+  if (error.code !== 'P0001') return serverError(request, error);
+  const mensaje = error.message || '';
+  const status =
+    /lleno/i.test(mensaje) ? 409
+    : /autoriz|autenticado|^solo el/i.test(mensaje) ? 403
+    : /no encontrad/i.test(mensaje) ? 404
+    : 400;
+  return NextResponse.json({ success: false, error: mensaje }, { status });
+}

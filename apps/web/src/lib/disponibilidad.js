@@ -1,0 +1,84 @@
+// Qué plazas están tomadas en un horario.
+//
+// Hay que ver las reservas de otras personas, así que estas funciones reciben el cliente
+// confiable (`clienteConfiable`). Por eso devuelven solo nombres de plazas.
+
+import { ESTADOS_ACTIVOS, MINUTOS_PARA_PAGAR, plazasDe } from './reservas';
+
+const MINUTO = 60_000;
+
+/** Una reserva que empieza dentro de la próxima hora encuentra el lugar como está hoy. */
+const llegaAhora = (inicio) => Date.parse(inicio) - Date.now() < 60 * MINUTO;
+
+/**
+ * Plazas de un estacionamiento con su estado en el horario pedido.
+ * @param {object} bd               Cliente confiable.
+ * @param {object} estacionamiento  Con id, total_spots, occupied_spots y es_pmr.
+ * @param {{ inicio:string, fin:string, usuario?:string, excepto?:string }} pedido
+ *        `usuario`: su propia retención no le bloquea la plaza.
+ *        `excepto`: reserva que se está moviendo de horario.
+ */
+export async function plazasEnHorario(bd, estacionamiento, { inicio, fin, usuario, excepto }) {
+  const [reservas, retenciones] = await Promise.all([
+    bd
+      .from('reservas')
+      .select('id, spot_label')
+      .eq('estacionamiento_id', estacionamiento.id)
+      .in('estado', ESTADOS_ACTIVOS)
+      .lt('fecha_inicio', fin)
+      .gt('fecha_fin', inicio),
+    bd
+      .from('spot_locks')
+      .select('spot_label, user_id')
+      .eq('estacionamiento_id', estacionamiento.id)
+      .gt('expires_at', new Date().toISOString()),
+  ]);
+  const error = reservas.error || retenciones.error;
+  if (error) throw error;
+
+  return plazasDe(estacionamiento, {
+    reservadas: new Set(reservas.data.filter((r) => r.id !== excepto).map((r) => r.spot_label)),
+    retenidas: new Set(retenciones.data.filter((l) => l.user_id !== usuario).map((l) => l.spot_label)),
+    llegaAhora: llegaAhora(inicio),
+  });
+}
+
+/**
+ * Cancela las reservas que nadie pagó a tiempo, para que no bloqueen la plaza gratis.
+ * No toca las que el anfitrión ya confirmó, las gratuitas, las que se pagan en efectivo
+ * ni las que tienen un pago con tarjeta en curso.
+ * @param {{ estacionamiento_id?:number, conductor_id?:string }} filtro
+ */
+export async function liberarImpagas(bd, filtro) {
+  const limite = new Date(Date.now() - MINUTOS_PARA_PAGAR * MINUTO).toISOString();
+  let consulta = bd
+    .from('reservas')
+    .select('id')
+    .eq('estado', 'pendiente')
+    .gt('precio_total', 0)
+    .lt('created_at', limite)
+    .gt('fecha_fin', new Date().toISOString()); // las que ya pasaron no bloquean nada
+  for (const [columna, valor] of Object.entries(filtro)) consulta = consulta.eq(columna, valor);
+
+  const { data: vencidas, error } = await consulta;
+  if (error || !vencidas?.length) return 0;
+
+  const ids = vencidas.map((r) => r.id);
+  const { data: pagos, error: errorPagos } = await bd
+    .from('payments')
+    .select('reserva_id, provider, status, created_at')
+    .in('reserva_id', ids)
+    .in('status', ['completed', 'pending']);
+  if (errorPagos) return 0; // sin saber si están pagadas, no se cancela ninguna
+
+  const enPie = new Set(
+    pagos
+      .filter((p) => p.status === 'completed' || p.provider === 'efectivo' || p.created_at > limite)
+      .map((p) => p.reserva_id),
+  );
+  const liberar = ids.filter((id) => !enPie.has(id));
+  if (liberar.length) {
+    await bd.from('reservas').update({ estado: 'cancelada' }).in('id', liberar).eq('estado', 'pendiente');
+  }
+  return liberar.length;
+}
