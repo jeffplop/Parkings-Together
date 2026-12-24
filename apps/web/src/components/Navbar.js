@@ -57,6 +57,7 @@ export default function Navbar() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [favCount, setFavCount] = useState(0);
+  const [chatUnread, setChatUnread] = useState(0);
   const pathname = usePathname();
   const router = useRouter();
   const dropdownRef = useRef(null);
@@ -96,13 +97,43 @@ export default function Navbar() {
     }).catch(() => {});
   }, [user]);
 
+  // ── Realtime unread chat count ──
+  useEffect(() => {
+    if (!user) { setChatUnread(0); return; }
+
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await api.chat.conversaciones();
+        if (!cancelled && res.success) setChatUnread(res.totalUnread || 0);
+      } catch { /* ignore */ }
+    };
+
+    load();
+    const channel = supabase
+      .channel('navbar-chat')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mensajes' }, load)
+      .subscribe();
+
+    return () => { cancelled = true; supabase.removeChannel(channel); };
+  }, [user]);
+
+  // Refresca el contador del chat al navegar (p.ej. al salir de /mensajes ya leido).
+  useEffect(() => {
+    if (!user) return;
+    api.chat.conversaciones()
+      .then((res) => { if (res.success) setChatUnread(res.totalUnread || 0); })
+      .catch(() => {});
+  }, [pathname, user]);
+
   // ── Realtime pending reservations count ──
   useEffect(() => {
     if (!user) { setPendingCount(0); return; }
 
     let channel;
+    let cancelled = false;
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session) return;
+      if (cancelled || !session) return;
       const token = session.access_token;
 
       const loadCount = async () => {
@@ -124,7 +155,7 @@ export default function Navbar() {
         .subscribe();
     });
 
-    return () => { if (channel) supabase.removeChannel(channel); };
+    return () => { cancelled = true; if (channel) supabase.removeChannel(channel); };
   }, [user]);
 
   // ── Click Outside Dropdown ──
@@ -233,6 +264,15 @@ export default function Navbar() {
                       <Link href="/profile" className="nav-link-cyber dropdown-item" onClick={closeMenus}>
                         <i className="fa-solid fa-user-gear dropdown-icon"></i>
                         <span>Mi Perfil</span>
+                      </Link>
+                      <Link href="/mensajes" className="nav-link-cyber dropdown-item" onClick={closeMenus} style={{ position: 'relative' }}>
+                        <i className="fa-solid fa-comments dropdown-icon"></i>
+                        <span>Mensajes</span>
+                        {chatUnread > 0 && (
+                          <span style={{ marginLeft: 'auto', background: '#3b82f6', color: 'white', borderRadius: '10px', fontSize: '0.7rem', padding: '1px 7px', fontWeight: 900 }}>
+                            {chatUnread}
+                          </span>
+                        )}
                       </Link>
                       <Link href="/reservas" className="nav-link-cyber dropdown-item" onClick={closeMenus} style={{ position: 'relative' }}>
                         <i className="fa-solid fa-calendar-check dropdown-icon"></i>
