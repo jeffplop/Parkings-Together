@@ -1,5 +1,8 @@
 /** @jest-environment node */
 import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { construirCsp, scripts } from '../src/lib/csp.mjs';
 import { agregarCsp, huellasDe } from '../src/lib/cspHuellas.mjs';
 
@@ -92,5 +95,52 @@ describe('huellas de las páginas estáticas', () => {
 
   test('avisa si la página no tiene <head>', () => {
     expect(() => agregarCsp('<html></html>')).toThrow(/head/);
+  });
+
+  describe('al compilar', () => {
+    let distDir;
+    const compilar = (plataforma, prerenders = []) => {
+      jest.resetModules();
+      if (plataforma) process.env.NEXT_ADAPTER_PATH = plataforma;
+      else delete process.env.NEXT_ADAPTER_PATH;
+      jest.spyOn(console, 'log').mockImplementation(() => {});
+      return require('../scripts/adaptador-csp.mjs').default.onBuildComplete({ distDir, outputs: { prerenders } });
+    };
+
+    beforeEach(async () => {
+      distDir = await mkdtemp(path.join(tmpdir(), 'csp-'));
+      await mkdir(path.join(distDir, 'server', 'app', 'cuenta'), { recursive: true });
+    });
+    afterEach(async () => {
+      delete process.env.NEXT_ADAPTER_PATH;
+      jest.restoreAllMocks();
+      await rm(distDir, { recursive: true });
+    });
+
+    test('las páginas ya van protegidas cuando la plataforma las empaqueta', async () => {
+      const archivo = path.join(distDir, 'server', 'app', 'cuenta', 'datos.html');
+      await writeFile(archivo, pagina);
+      const vercel = path.join(distDir, 'vercel.js');
+      await writeFile(vercel, `module.exports = {
+        name: 'Vercel',
+        async onBuildComplete({ outputs }) {
+          const [{ fallback, htmlSize }] = outputs.prerenders;
+          const html = await require('node:fs').promises.readFile(fallback.filePath, 'utf8');
+          await require('node:fs').promises.writeFile(${JSON.stringify(path.join(distDir, 'empaquetado.json'))}, JSON.stringify({ html, htmlSize }));
+        },
+      };`);
+      await compilar(vercel, [{ htmlSize: Buffer.byteLength(pagina), fallback: { filePath: archivo } }]);
+      const { html, htmlSize } = JSON.parse(await readFile(path.join(distDir, 'empaquetado.json'), 'utf8'));
+      expect(html).toBe(agregarCsp(pagina));
+      expect(htmlSize).toBe(Buffer.byteLength(html));
+    });
+
+    test('sin plataforma también las protege, y sin páginas falla en vez de callar', async () => {
+      await expect(compilar()).rejects.toThrow(/No hay páginas estáticas/);
+      const archivo = path.join(distDir, 'server', 'app', 'index.html');
+      await writeFile(archivo, pagina);
+      await compilar();
+      expect(await readFile(archivo, 'utf8')).toBe(agregarCsp(pagina));
+    });
   });
 });

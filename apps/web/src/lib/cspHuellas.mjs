@@ -1,13 +1,13 @@
 // Calcula las huellas (SHA-256) de los scripts en línea de una página y le agrega
 // una CSP que solo permite esos scripts. Solo se usa en el build, nunca en el
-// navegador: ver scripts/csp-estatica.mjs.
+// navegador: ver scripts/adaptador-csp.mjs.
 
 import { createHash } from 'node:crypto';
 import { scripts } from './csp.mjs';
 
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 const META = /<meta http-equiv="Content-Security-Policy"[^>]*>/gi;
-const EJECUTABLE = /^(?:|module|text\/javascript|application\/javascript)$/i;
+const EJECUTABLE = /^(?:module|text\/javascript|application\/javascript)?$/i;
 
 /** SHA-256 en base64 de cada script en línea ejecutable, sin repetir. */
 export function huellasDe(html) {

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "next build && node scripts/csp-estatica.mjs",
+    "build": "next build",
     "start": "next start",
     "test": "jest --config ../../jest.config.js apps/web/tests",
     "lint": "eslint .",

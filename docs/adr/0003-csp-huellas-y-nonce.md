@@ -26,10 +26,14 @@ orígenes permitidos se definen en un solo archivo: `apps/web/src/lib/csp.mjs`.
 | Variante | Dónde se aplica | Scripts en línea permitidos |
 |---|---|---|
 | **Base** | Cabecera en `next.config.mjs`, todo el sitio | Todos (red de seguridad; limita además conexiones, formularios y marcos) |
-| **Huellas** | `<meta>` que `scripts/csp-estatica.mjs` agrega a cada página estática después del build | Solo los que generó el build, identificados por su SHA-256 |
+| **Huellas** | `<meta>` que `scripts/adaptador-csp.mjs` agrega a cada página estática al compilar | Solo los que generó el build, identificados por su SHA-256 |
 | **Nonce** | Cabecera en `middleware.js`, para `/estacionamiento/[id]` | Solo los que llevan el nonce de esa visita |
 
 Cuando una página recibe dos políticas, el navegador exige cumplir ambas: la más estricta manda.
+
+Las huellas se agregan desde un [adaptador de Next](https://nextjs.org/docs/app/api-reference/config/next-config-js/adapterPath),
+que corre dentro de `next build`. Vercel copia ahí mismo las páginas con el suyo, así que un paso
+posterior al build llega tarde: el nuestro va primero y después llama al de Vercel.
 
 Con esto `middleware.js` vuelve a existir, pero **no protege rutas ni autoriza a nadie**; lo
 decidido en el ADR 0001 sigue vigente. Next 16 prefiere que ese archivo se llame `proxy.js` y lo
@@ -52,8 +56,8 @@ recuerda en cada build; el nombre anterior sigue funcionando.
   tanto queda con la política base: funciona, pero con menos protección.
 - `style-src` conserva `'unsafe-inline'`: styled-jsx y los atributos `style` de React lo
   necesitan. El riesgo es menor, porque un estilo no ejecuta código.
-- Si la plataforma sirviera el HTML anterior al paso posterior al build, las páginas
-  quedarían con la política base. Se comprueba buscando la etiqueta en el sitio publicado:
+- Depende de los adaptadores de Next. Si cambiaran, las páginas quedarían con la política base.
+  Se comprueba buscando la etiqueta en el sitio publicado:
   `curl -s https://<dominio>/ | grep -c 'http-equiv="Content-Security-Policy"'` debe dar `1`.
 
 ## Alternativas consideradas

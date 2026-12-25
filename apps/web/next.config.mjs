@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url';
 import { construirCsp, scripts } from './src/lib/csp.mjs';
 
 const desarrollo = process.env.NODE_ENV === 'development';
 const analitica = Boolean(process.env.NEXT_PUBLIC_GA_ID);
 
 // Política base para todo el sitio. Las páginas estáticas la endurecen con huellas
-// (scripts/csp-estatica.mjs) y las dinámicas con un nonce (middleware.js).
+// (scripts/adaptador-csp.mjs) y las dinámicas con un nonce (middleware.js).
 const cspBase = construirCsp({
   scriptSrc: scripts.base({ desarrollo, analitica }),
   desarrollo,
@@ -23,6 +24,7 @@ const cspBase = construirCsp({
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  adapterPath: fileURLToPath(new URL('./scripts/adaptador-csp.mjs', import.meta.url)),
   // Pone el título y la descripción en el <head> para todos, no solo para los buscadores que
   // Next reconoce: también los leen los que arman la vista previa de un enlace.
   htmlLimitedBots: /.*/,

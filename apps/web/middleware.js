@@ -5,7 +5,7 @@ import { construirCsp, scripts } from './src/lib/csp.mjs';
 // CSP con nonce para las páginas que se generan en cada visita.
 //
 // Las páginas estáticas NO pasan por aquí: llevan su CSP con huellas desde el
-// build (scripts/csp-estatica.mjs). Si algún día otra ruta deja de ser estática,
+// build (scripts/adaptador-csp.mjs). Si algún día otra ruta deja de ser estática,
 // súmala al `matcher`. Razones y alternativas en docs/adr/0003.
 //
 // Esto no protege rutas ni autoriza a nadie: la sesión vive en localStorage y la

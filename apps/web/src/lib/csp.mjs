@@ -1,13 +1,13 @@
 // Content-Security-Policy de la aplicación: funciones puras, sin red ni process.env.
-// Es .mjs porque también lo cargan next.config.mjs y el script del build, que
+// Es .mjs porque también lo cargan next.config.mjs y el adaptador del build, que
 // corren en Node sin compilar.
 //
 // La política tiene tres variantes de `script-src`, y la lista de orígenes
 // permitidos vive solo aquí (ver docs/adr/0003):
 //
 //   • base      cabecera de next.config.mjs. Red de seguridad para todo el sitio.
-//   • huellas   etiqueta <meta> que scripts/csp-estatica.mjs agrega a cada página
-//               estática después del build. Solo se ejecutan los scripts en línea
+//   • huellas   etiqueta <meta> que scripts/adaptador-csp.mjs agrega a cada página
+//               estática al compilar. Solo se ejecutan los scripts en línea
 //               cuyo hash se calculó al compilar.
 //   • nonce     cabecera de middleware.js para las páginas que se generan en cada
 //               visita, donde no se puede calcular un hash por adelantado.
