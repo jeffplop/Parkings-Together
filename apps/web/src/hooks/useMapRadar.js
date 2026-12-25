@@ -59,7 +59,8 @@ export function useMapRadar() {
     return () => clearTimeout(reloj);
   }, [nacional, lat, lng, radio, intento]);
 
-  // Cambios en vivo: cupos, precios, lugares que se publican o se retiran.
+  // Cambios en vivo: cupos, precios y lugares nuevos. De los que se dejan de publicar solo se
+  // entera su anfitrión (sql/017); los demás los pierden de vista en la siguiente búsqueda.
   useEffect(() => {
     // El aviso de un lugar nuevo no dice dónde queda (sql/017): se pide a la API.
     const agregar = async (id) => {
@@ -73,7 +74,7 @@ export function useMapRadar() {
       .channel('estacionamientos-en-vivo')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'estacionamientos' }, ({ eventType, new: fila, old }) => {
         if (eventType === 'INSERT') {
-          agregar(fila.id);
+          void agregar(fila.id);
           return;
         }
         const quitar = eventType === 'DELETE' || fila.activo === false;

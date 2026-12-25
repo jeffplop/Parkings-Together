@@ -53,7 +53,7 @@ export function useGeolocation() {
       setEstado((actual) => (actual.fuente ? actual : { ubicacion: punto ?? SANTIAGO, fuente: punto ? 'ip' : 'ninguna' }));
     };
     if (!navigator.geolocation) {
-      estimar();
+      void estimar();
       return () => { vigente = false; };
     }
     navigator.geolocation.getCurrentPosition(recibir, estimar, { enableHighAccuracy: false, timeout: 4000, maximumAge: 30_000 });

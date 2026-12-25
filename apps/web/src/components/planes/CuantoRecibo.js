@@ -17,7 +17,7 @@ export default function CuantoRecibo({ ciclo }) {
     const { platformFee } = splitAmount(total, plan.id);
     return { plan, mensualidad, comision: platformFee, recibe: total - platformFee - mensualidad };
   });
-  const mejor = filas.reduce((a, b) => (b.recibe > a.recibe ? b : a));
+  const mejor = filas.reduce((a, b) => (b.recibe > a.recibe ? b : a), filas[0]);
   const plus = filas[1];
   const desde = mesesToPayback(plus.mensualidad, valor, COMISION_ANFITRION.free - COMISION_ANFITRION.plus);
 

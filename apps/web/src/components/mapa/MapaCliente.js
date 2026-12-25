@@ -50,7 +50,9 @@ export default function MapaCliente() {
   const usuario = useUsuario();
   const favoritos = useFavoritos(usuario);
   const { irA, abrir, volverAMi, buscarEnChile, setSeleccionado, setRadio } = radar;
-  const destino = useDestino(irA);
+  const [aviso, setAviso] = useState(null);
+  const irADestino = useCallback((punto) => { setAviso(null); irA(punto); }, [irA]);
+  const destino = useDestino(irADestino);
   const { buscar } = destino;
 
   const [filtros, setFiltros] = useState(FILTROS_VACIOS);
@@ -60,7 +62,6 @@ export default function MapaCliente() {
   const [expandido, setExpandido] = useState(false);
   const [buscandoGps, setBuscandoGps] = useState(false);
   const [vista, setVista] = useState(null); // lo que se ve después de mover el mapa a mano
-  const [aviso, setAviso] = useState(null);
 
   const alLeer = useCallback(
     async ({ id, reservar, pmr, destino: lugar }) => {
@@ -103,7 +104,6 @@ export default function MapaCliente() {
     setBuscandoGps(true);
     const encontrado = await volverAMi();
     setBuscandoGps(false);
-    setVista(null);
     setAviso(encontrado ? null : 'No pudimos leer tu ubicación. Revisa el permiso del navegador o escribe a dónde vas.');
   }
 
@@ -114,8 +114,12 @@ export default function MapaCliente() {
 
   function buscarAqui() {
     setRadio(RADIOS_KM.find((km) => km >= vista.km) ?? RADIOS_KM.at(-1));
-    irA({ lat: vista.lat, lng: vista.lng });
-    setVista(null);
+    irADestino({ lat: vista.lat, lng: vista.lng });
+  }
+
+  function enTodoChile(donde) {
+    setAviso(null);
+    buscarEnChile(donde);
   }
 
   const radio = radar.nacional ? null : radar.radio;
@@ -143,7 +147,7 @@ export default function MapaCliente() {
             {aviso && <Aviso tipo="error">{aviso}</Aviso>}
             {!aviso && radar.centro === null && radar.fuente === null && <p role="status">Averiguando dónde estás…</p>}
             {!aviso && !radar.centro?.nombre && !radar.nacional && FUENTE[radar.fuente] && <Aviso tipo="info">{FUENTE[radar.fuente]}</Aviso>}
-            <Filtros filtros={filtros} onCambio={setFiltros} radio={radio} onRadio={setRadio} onBuscarEnChile={buscarEnChile} />
+            <Filtros filtros={filtros} onCambio={setFiltros} radio={radio} onRadio={setRadio} onBuscarEnChile={enTodoChile} />
             {radar.error && radar.lugares.length > 0 && <Aviso tipo="atencion">No pudimos actualizar la lista. <button type="button" className={s.enlace} onClick={radar.reintentar}>Reintentar</button></Aviso>}
             <ListaLugares
               lugares={visibles}
@@ -157,7 +161,7 @@ export default function MapaCliente() {
               onOrden={setOrden}
               onElegir={elegir}
               radio={radio}
-              vacio={{ onAmpliar: radio !== null && mayor ? () => setRadio(mayor) : null, onVerTodos: () => { setFiltros(FILTROS_VACIOS); buscarEnChile({}); } }}
+              vacio={{ onAmpliar: radio !== null && mayor ? () => setRadio(mayor) : null, onVerTodos: () => { setFiltros(FILTROS_VACIOS); enTodoChile({}); } }}
             />
           </div>
         )}

@@ -2,7 +2,8 @@
 //
 // Las rutas viven en este mismo despliegue y consultan Supabase desde el servidor, así
 // que no hay direcciones que configurar. Ninguna llamada lanza excepciones: siempre
-// devuelven un objeto con `success`, y `mensajeDeError` lo convierte en texto.
+// devuelven un objeto con `success`, y `mensajeDeError` lo convierte en texto. Por eso
+// `void api.x()` es seguro donde no hace falta esperar.
 
 import { supabase } from '@parkings/supabase-db';
 

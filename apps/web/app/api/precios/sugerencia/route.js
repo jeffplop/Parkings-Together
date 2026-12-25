@@ -30,7 +30,7 @@ export async function GET(request) {
   }
   try {
     const params = new URL(request.url).searchParams;
-    const [lat, lng] = [parseFloat(params.get('lat')), parseFloat(params.get('lng'))];
+    const [lat, lng] = [Number.parseFloat(params.get('lat')), Number.parseFloat(params.get('lng'))];
     if (Number.isNaN(lat) || Number.isNaN(lng)) return fallo(400, 'Faltan lat y lng.');
 
     // `buscarCerca` mide desde el punto aproximado que se publica. Con el real, bastaría mover

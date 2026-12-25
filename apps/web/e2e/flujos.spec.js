@@ -53,8 +53,70 @@ test.describe('conductor', () => {
   });
 });
 
+test.describe('conductor', () => {
+  test.use({ sesion: true });
+
+  test('si la reserva cambió mientras pagaba, no le ofrece pagar el precio de antes', async ({ page, servidor }) => {
+    const responder = (estado, motivo) => {
+      servidor.api['GET /api/pagos'] = () => ({ success: true, data: { estado, motivo, monto: 3000, proveedor: 'webpay', reserva_id: 'r' } });
+      return abrir(page, '/pago/resultado?pago=p1');
+    };
+    await responder('failed', 'monto_cambiado');
+    await expect(page.getByRole('status')).toContainText('La reserva cambió de precio mientras pagabas: el nuevo está en Mis reservas. No se cobró nada.');
+    await expect(page.getByRole('button', { name: /^Pagar/ })).toHaveCount(0);
+
+    await responder('expired', 'reserva_cancelada');
+    await expect(page.getByRole('heading', { name: 'El pago no se hizo' })).toBeVisible();
+    await responder('por_devolver', 'reserva_no_vigente');
+    await expect(page.getByRole('heading', { name: 'Tenemos que devolverte este pago' })).toBeVisible();
+
+    await responder('expired', 'vencido');
+    await expect(page.getByRole('button', { name: 'Pagar $3.000 con Webpay' })).toBeVisible();
+  });
+
+  test('al mover el mapa puede buscar ahí, y al buscar otro lugar ya no', async ({ page }) => {
+    await abrir(page, '/mapa');
+    const mapa = page.getByRole('region', { name: 'Mapa de estacionamientos' });
+    const buscarAqui = page.getByRole('button', { name: 'Buscar en esta zona' });
+    await expect(mapa.getByText(/Casa con patio techado/)).toBeAttached();
+    await expect(buscarAqui).toHaveCount(0);
+    await mapa.focus();
+    await expect(async () => { // mientras se anima, el mapa no atiende las teclas
+      await page.keyboard.press('ArrowRight');
+      await expect(buscarAqui).toBeVisible({ timeout: 400 });
+    }).toPass({ timeout: 10_000 });
+
+    await page.getByLabel('¿A dónde vas?').fill('Los Leones 200');
+    await page.keyboard.press('Enter');
+    await expect(buscarAqui).toHaveCount(0);
+  });
+
+  test.describe('desde otro país', () => {
+    test.use({ timezoneId: 'Europe/Madrid' });
+
+    test('ve la reserva con la hora del estacionamiento', async ({ page }) => {
+      await abrir(page, '/mapa?id=1&reservar=1');
+      await expect(page.getByRole('dialog')).toContainText('Tu dispositivo no usa la hora del estacionamiento. Allá, la reserva es');
+    });
+  });
+});
+
 test.describe('anfitrión', () => {
   test.use({ sesion: true });
+
+  test('si cambia la dirección y no la marca, se le avisa una vez', async ({ page, servidor }) => {
+    servidor.api['PATCH /api/mapas/search'] = () => ({ success: true, data: {} });
+    await abrir(page, '/dashboard?editar=1');
+    await page.getByLabel('Dirección').fill('Los Leones 200');
+    const guardar = page.getByRole('button', { name: 'Guardar cambios' });
+    await guardar.click();
+    await expect(page.getByText('Cambiaste la dirección y la marca sigue donde estaba.')).toBeVisible();
+    await expect(page.getByLabel('Dirección')).toBeFocused();
+    expect(enviados(servidor, 'PATCH /api/mapas/search')).toEqual([]);
+    await guardar.click();
+    await expect(page.getByText('Cambios guardados.')).toBeVisible();
+    expect(enviados(servidor, 'PATCH /api/mapas/search')).toEqual([expect.objectContaining({ direccion: 'Los Leones 200' })]);
+  });
 
   test('publica un lugar', async ({ page, servidor }) => {
     await abrir(page, '/dashboard?publicar=1');
@@ -82,7 +144,8 @@ test.describe('anfitrión', () => {
   test('confirma una reserva que le hicieron', async ({ page, servidor }) => {
     await abrir(page, '/reservas?recibidas=1');
     await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
-    await expect.poll(() => enviados(servidor, 'PATCH /api/reservas/manage')).toEqual([expect.objectContaining({ action: 'confirmar' })]);
+    await expect(page.getByText('Reserva confirmada.')).toBeVisible();
+    expect(enviados(servidor, 'PATCH /api/reservas/manage')).toEqual([expect.objectContaining({ action: 'confirmar' })]);
   });
 });
 

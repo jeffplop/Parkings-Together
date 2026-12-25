@@ -18,8 +18,8 @@ export async function GET(request) {
   }
   const params = new URL(request.url).searchParams;
   const texto = params.get('q')?.trim();
-  const lat = Number(params.get('lat') ?? NaN);
-  const lng = Number(params.get('lng') ?? NaN);
+  const lat = Number(params.get('lat') ?? Number.NaN);
+  const lng = Number(params.get('lng') ?? Number.NaN);
   const esPunto = Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
   if (!esPunto && !(texto?.length >= 3 && texto.length <= 120)) return fallo(400, 'Escribe al menos 3 letras.');
 

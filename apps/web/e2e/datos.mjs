@@ -71,7 +71,7 @@ const ESTADOS = ['reservada', 'libre', 'no_disponible', 'libre', 'libre', 'reten
 
 /** Respuestas por `MÉTODO ruta`. Reciben los parámetros de la dirección y el cuerpo. */
 export const API = {
-  'GET /api/avisos': () => bien({ mensajes: 3, reservas: 1 }),
+  'GET /api/avisos': () => bien({ nombre: 'Ana Pérez', mensajes: 3, reservas: 1 }),
   'GET /api/mapas/search': (q) => bien(q.get('id') ? LUGARES[0] : LUGARES),
   'GET /api/mapas/geocodificar': () => bien([{ nombre: 'Los Leones 200', detalle: 'Providencia, Chile', lat: -33.4215, lng: -70.6085, comuna: 'Providencia' }]),
   'GET /api/precios/sugerencia': () => ({ success: true, sugerido: 1700, min: 1200, max: 2300, comparables: 6 }),

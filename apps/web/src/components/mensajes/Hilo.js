@@ -39,7 +39,7 @@ function Redactar({ rapidos, onEnviar }) {
           {rapidos.map((r) => <button key={r} type="button" disabled={enviando} onClick={() => enviar(r)}>{r}</button>)}
         </div>
       )}
-      <form onSubmit={(e) => { e.preventDefault(); enviarEscrito(); }}>
+      <form onSubmit={(e) => { e.preventDefault(); void enviarEscrito(); }}>
         <textarea
           className={ui.campo} rows={1} maxLength={2000} value={texto} readOnly={enviando} placeholder="Escribe un mensaje" aria-label="Mensaje"
           onChange={(e) => setTexto(e.target.value)}
@@ -47,7 +47,7 @@ function Redactar({ rapidos, onEnviar }) {
             // Con teclado, Enter envía y Mayús+Enter baja de línea. En el teléfono se envía con el botón.
             if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || window.matchMedia('(pointer: coarse)').matches) return;
             e.preventDefault();
-            enviarEscrito();
+            void enviarEscrito();
           }}
         />
         <button type="submit" className={`${ui.boton} ${ui.primario}`} disabled={!texto.trim() || enviando} aria-label="Enviar">

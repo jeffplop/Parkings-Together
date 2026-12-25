@@ -3,7 +3,7 @@
 
 import { leerPatente } from './reservas';
 
-const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CORREO = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 const TELEFONO = /^\+?[\d\s-]{7,15}$/;
 /** Nombres que harían creer que escribe alguien de la plataforma. */
 const SUPLANTA = /soporte|administrador|parkings?\s*together/i;

@@ -25,7 +25,7 @@ function Avatar({ perfil, guardar }) {
       const nueva = await subirFoto('avatars', perfil.id, archivo, LADO_AVATAR);
       const guardado = await guardar({ avatar_url: nueva });
       // La que no quedó en el perfil se borra: la anterior o, si falló, la nueva.
-      borrarFotos('avatars', [guardado ? perfil.avatar_url : nueva].filter(Boolean));
+      void borrarFotos('avatars', [guardado ? perfil.avatar_url : nueva].filter(Boolean));
       if (!guardado) setError(NO_GUARDO);
     } catch (fallo) {
       setError(fallo.message);

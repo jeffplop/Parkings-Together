@@ -38,9 +38,15 @@ export function useVehiculos(usuarioId) {
     recargar,
     agregar: (datos) => hacer(tabla().insert({ user_id: usuarioId, es_principal: estado.vehiculos.length === 0, ...datos })),
     quitar: (id) => hacer(tabla().delete().eq('id', id)),
-    /** Solo puede haber un principal: primero se desmarca el anterior. */
-    hacerPrincipal: async (id) =>
-      (await hacer(tabla().update({ es_principal: false }).eq('user_id', usuarioId).eq('es_principal', true)))
-      ?? hacer(tabla().update({ es_principal: true }).eq('id', id)),
+    /** La base acepta un solo principal: se desmarca el anterior y, si el nuevo falla, se repone. */
+    hacerPrincipal: async (id) => {
+      const marcar = (cual, es_principal) => tabla().update({ es_principal }).eq('id', cual);
+      const anterior = estado.vehiculos.find((v) => v.es_principal)?.id;
+      if (anterior && (await marcar(anterior, false)).error) return SIN_CONEXION;
+      const { error } = await marcar(id, true);
+      if (error && anterior) await marcar(anterior, true);
+      await recargar();
+      return error ? SIN_CONEXION : null;
+    },
   };
 }

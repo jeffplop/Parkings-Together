@@ -7,7 +7,7 @@ export function useResenas(id) {
   const [intento, setIntento] = useState(0);
   useEffect(() => {
     let vigente = true;
-    api.mapas.resenas(id).then((res) => {
+    void api.mapas.resenas(id).then((res) => {
       if (vigente) setRespuesta({ id, ...res });
     });
     return () => { vigente = false; };

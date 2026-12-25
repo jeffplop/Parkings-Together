@@ -19,6 +19,7 @@ export default function TarjetaLugar({ lugar, onCambio, onEliminar, seleccion })
   const [guardando, setGuardando] = useState(false);
   const { id, nombre, comuna, photos, total_spots: total, occupied_spots: ocupadas, activo } = lugar;
   const [consejo] = consejosPara(lugar);
+  const cual = <span className={ui.soloLector}> {nombre}</span>; // con varios, los botones se llaman igual
 
   async function guardar(peticion, cambios) {
     setGuardando(true);
@@ -51,12 +52,12 @@ export default function TarjetaLugar({ lugar, onCambio, onEliminar, seleccion })
 
         <div className={s.acciones}>
           {seleccion ? (
-            <label className={s.casilla}><input type="checkbox" checked={seleccion.elegido} onChange={seleccion.alternar} /> Elegir<span className={ui.soloLector}> {nombre}</span></label>
+            <label className={s.casilla}><input type="checkbox" checked={seleccion.elegido} onChange={seleccion.alternar} /> Elegir{cual}</label>
           ) : (
             <>
-              <Link href={`/dashboard?editar=${id}`} className={SECUNDARIO}>Editar</Link>
-              <button type="button" className={SECUNDARIO} disabled={guardando} onClick={() => guardar(api.mapas.toggleActivar(id), { activo: !activo })}>{activo ? 'Ocultar' : 'Publicar'}</button>
-              <button type="button" className={`${ui.boton} ${ui.peligro} ${ui.compacto}`} disabled={guardando} onClick={onEliminar}>Eliminar</button>
+              <Link href={`/dashboard?editar=${id}`} className={SECUNDARIO}>Editar{cual}</Link>
+              <button type="button" className={SECUNDARIO} disabled={guardando} onClick={() => guardar(api.mapas.toggleActivar(id), { activo: !activo })}>{activo ? 'Ocultar' : 'Publicar'}{cual}</button>
+              <button type="button" className={`${ui.boton} ${ui.peligro} ${ui.compacto}`} disabled={guardando} onClick={onEliminar}>Eliminar{cual}</button>
             </>
           )}
         </div>

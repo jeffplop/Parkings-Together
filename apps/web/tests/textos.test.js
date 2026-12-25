@@ -5,7 +5,7 @@ import { crearIcs } from '../src/lib/calendario.js';
 import { nombreDeComuna, regionDe } from '../src/lib/comunas-chile.js';
 import { minutosAPie, textoDistancia } from '../src/lib/distancia.js';
 import { esperaConfirmacion, momento, separarReservas, textoPago } from '../src/lib/estadosReserva.js';
-import { CUENTA_CERRADA, duracion, nombreCorto, paraCampoFecha, pesos, rango, tarifa, tiempoAproximado } from '../src/lib/formato.js';
+import { CUENTA_CERRADA, duracion, nombreCorto, paraCampoFecha, pesos, rango, rangoEnElLugar, tarifa, tiempoAproximado } from '../src/lib/formato.js';
 import { estadoVisible, etiquetaPlaza, leerPatente, limiteDePago } from '../src/lib/reservas.js';
 import { nombresDeVehiculos } from '../src/lib/vehiculos.js';
 
@@ -26,6 +26,17 @@ test('un horario repite el día solo si termina en otro', () => {
   expect(rango(diciembre(25, 15, 30), diciembre(25, 17, 30))).toBe('vie, 25 dic, 15:30 a 17:30');
   expect(rango(diciembre(25, 22), diciembre(26, 2))).toBe('vie, 25 dic, 22:00 a sáb, 26 dic, 02:00');
   expect(paraCampoFecha(diciembre(25, 9, 5))).toBe('2026-12-25T09:05');
+});
+
+test('el horario con el reloj del estacionamiento, solo si no es el del dispositivo', () => {
+  const [inicio, fin] = ['2027-07-05T13:00:00Z', '2027-07-05T15:00:00Z'];
+  const santiago = { lat: -33.43, lng: -70.61 };
+  const puntaArenas = { lat: -53.16, lng: -70.91 };
+  const pascua = { lat: -27.15, lng: -109.43 };
+  // Donde sea que corran las pruebas: null quiere decir que ya es la hora del dispositivo.
+  const alla = (lugar) => rangoEnElLugar(inicio, fin, lugar) ?? rango(inicio, fin);
+  expect([santiago, puntaArenas, pascua].map(alla)).toEqual(['lun, 5 jul, 09:00 a 11:00', 'lun, 5 jul, 10:00 a 12:00', 'lun, 5 jul, 07:00 a 09:00']);
+  expect([santiago, puntaArenas, pascua].filter((l) => rangoEnElLugar(inicio, fin, l) === null).length).toBeLessThanOrEqual(1);
 });
 
 test('duraciones', () => {

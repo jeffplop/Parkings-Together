@@ -24,9 +24,11 @@ const posicionActual = () =>
 
 /**
  * Dirección, comuna y punto en el mapa.
- * @param {{ direccion:string, comuna:string, punto:{lat,lng}|null }} valor
+ * @param {{ direccion:string, comuna:string, punto:{lat,lng}|null, porRevisar?:boolean }} valor
+ *        `porRevisar`: cambió la dirección y la marca sigue donde estaba.
+ * @param {{ direccion?:string, punto?:string }} errores
  */
-export default function Ubicacion({ valor, onCambio, error }) {
+export default function Ubicacion({ valor, onCambio, errores }) {
   const [buscando, setBuscando] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [opciones, setOpciones] = useState([]);
@@ -34,7 +36,7 @@ export default function Ubicacion({ valor, onCambio, error }) {
   const escrita = useRef(Boolean(valor.direccion));
   const cambiar = (cambios) => onCambio((previo) => ({ ...previo, ...cambios }));
 
-  /** `punto`: función que lo averigua; muestra el avance y el error. */
+  /** Muestra el avance de `tarea` y, si devuelve un texto, lo que salió mal. */
   async function averiguar(tarea) {
     setBuscando(true);
     setAviso(null);
@@ -45,7 +47,7 @@ export default function Ubicacion({ valor, onCambio, error }) {
 
   const usar = ({ lat, lng, comuna }) => {
     setOpciones([]);
-    cambiar({ punto: { lat, lng }, ...(comuna && { comuna }) });
+    cambiar({ punto: { lat, lng }, porRevisar: false, ...(comuna && { comuna }) });
   };
 
   const buscar = () =>
@@ -60,12 +62,10 @@ export default function Ubicacion({ valor, onCambio, error }) {
 
   /** Fija el punto y, si no hay una dirección escrita, la averigua. */
   async function marcar(punto) {
-    cambiar({ punto });
-    if (escrita.current) return null;
+    cambiar({ punto, porRevisar: false });
+    if (escrita.current) return;
     const res = await api.mapas.direccionDe(punto.lat, punto.lng);
-    if (!res.success) return null;
-    cambiar({ direccion: res.data.direccion, ...(res.data.comuna && { comuna: res.data.comuna }) });
-    return null;
+    if (res.success) cambiar({ direccion: res.data.direccion, ...(res.data.comuna && { comuna: res.data.comuna }) });
   }
 
   return (
@@ -74,8 +74,9 @@ export default function Ubicacion({ valor, onCambio, error }) {
         <Campo
           etiqueta="Dirección" name="direccion" value={valor.direccion} maxLength={200} autoComplete="street-address" placeholder="Calle y número"
           ayuda="La dirección y el punto exacto los ve quien tiene una reserva confirmada. En el mapa público aparece un punto aproximado, a menos de 100 metros."
-          onChange={(e) => { escrita.current = e.target.value !== ''; cambiar({ direccion: e.target.value }); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (valor.direccion.trim()) buscar(); } }}
+          error={errores.direccion}
+          onChange={(e) => { escrita.current = e.target.value !== ''; cambiar({ direccion: e.target.value, porRevisar: Boolean(valor.punto) }); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (valor.direccion.trim()) void buscar(); } }}
         />
         <button type="button" className={`${ui.boton} ${ui.secundario}`} onClick={buscar} disabled={buscando || !valor.direccion.trim()}>
           {buscando ? 'Buscando…' : 'Ubicar en el mapa'}
@@ -93,8 +94,8 @@ export default function Ubicacion({ valor, onCambio, error }) {
 
       <MiniMap punto={valor.punto} onElegir={(punto) => averiguar(() => marcar(punto))} />
       <div className={s.bajoMapa}>
-        <p className={error ? ui.errorDeCampo : ui.ayuda} role={error ? 'alert' : undefined}>
-          {error || (valor.punto ? 'Arrastra la marca hasta la entrada.' : 'Busca la dirección o toca el mapa para marcar la entrada.')}{' '}
+        <p className={errores.punto ? ui.errorDeCampo : ui.ayuda} role={errores.punto ? 'alert' : undefined}>
+          {errores.punto || (valor.punto ? 'Arrastra la marca hasta la entrada.' : 'Busca la dirección o toca el mapa para marcar la entrada.')}{' '}
           Direcciones de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.
         </p>
         <button

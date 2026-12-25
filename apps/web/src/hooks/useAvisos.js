@@ -3,11 +3,11 @@ import { usePathname } from 'next/navigation';
 import { supabase } from '@parkings/supabase-db';
 import { api } from '../lib/api';
 
-const NADA = { mensajes: 0, reservas: 0 };
+const NADA = { nombre: null, mensajes: 0, reservas: 0 };
 
 /**
- * Lo que espera una respuesta de la persona: mensajes sin leer y reservas recibidas por
- * confirmar. Se actualiza al cambiar de página y cuando algo cambia en la base.
+ * El nombre de la persona y lo que espera su respuesta: mensajes sin leer y reservas
+ * recibidas por confirmar. Se actualiza al cambiar de página y cuando algo cambia en la base.
  */
 export function useAvisos(usuarioId) {
   const ruta = usePathname();

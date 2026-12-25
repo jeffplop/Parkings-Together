@@ -37,7 +37,7 @@ test('cada uno ve a la otra persona con su nombre corto, y lo que le falta leer'
   await mandar(ANA, id, '  Hola  ');
   expect((await ver(HUGO)).data).toEqual([expect.objectContaining({ id, otro_nombre: 'Ana P.', soy: 'arrendador', unread: 1, last_message: 'Hola' })]);
   expect((await ver(ANA)).data[0]).toMatchObject({ otro_nombre: 'Hugo R.', soy: 'conductor', unread: 0, visto: false });
-  expect((await llamar(avisos, { como: HUGO, metodo: 'GET' })).datos.data).toEqual({ mensajes: 1, reservas: 0 });
+  expect((await llamar(avisos, { como: HUGO, metodo: 'GET' })).datos.data).toEqual({ nombre: 'Hugo Rojas Díaz', mensajes: 1, reservas: 0 });
 
   const leidos = await mensajes(HUGO, id);
   expect(leidos.datos.data.map((m) => m.body)).toEqual(['Hola']);

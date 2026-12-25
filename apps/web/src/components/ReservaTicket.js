@@ -1,4 +1,4 @@
-import { toast } from 'react-hot-toast';
+import { useState } from 'react';
 import { agregarAlCalendario } from '../lib/calendario';
 import { estadoReserva, textoPago } from '../lib/estadosReserva';
 import { fechaHora, pesos, rango } from '../lib/formato';
@@ -13,6 +13,7 @@ const SECUNDARIO = `${ui.boton} ${ui.secundario}`;
 
 /** Comprobante de la reserva: el QR que lee el anfitrión, y todo lo que hace falta al llegar. */
 export default function ReservaTicket({ reserva, onClose }) {
+  const [copia, setCopia] = useState(''); // un aviso flotante quedaría detrás del diálogo
   const lugar = reserva.estacionamiento ?? {};
   const codigo = reserva.id.replace(/-/g, '').slice(0, 8).toUpperCase();
   const enlace = `${window.location.origin}/verificar?r=${reserva.id}`;
@@ -26,8 +27,8 @@ export default function ReservaTicket({ reserva, onClose }) {
       return;
     }
     await navigator.clipboard.writeText(`${mensaje} ${enlace}`).then(
-      () => toast.success('Comprobante copiado'),
-      () => toast.error('No pudimos copiar el comprobante.'),
+      () => setCopia('Copiado. Pégalo donde quieras enviarlo.'),
+      () => setCopia('Tu navegador no dejó copiar el comprobante. Puedes imprimirlo o guardarlo en PDF.'),
     );
   }
 
@@ -72,6 +73,7 @@ export default function ReservaTicket({ reserva, onClose }) {
           <button type="button" className={SECUNDARIO} onClick={compartir}><i className="fa-solid fa-share-nodes" aria-hidden="true"></i> Compartir</button>
           <button type="button" className={SECUNDARIO} onClick={() => window.print()}><i className="fa-solid fa-print" aria-hidden="true"></i> Imprimir</button>
         </div>
+        <p className={`${ui.ayuda} no-imprimir`} role="status">{copia}</p>
       </div>
     </Dialogo>
   );

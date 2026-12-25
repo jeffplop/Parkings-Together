@@ -16,5 +16,5 @@ export async function iconosUsados(raiz) {
       for (const [nombre] of texto.matchAll(/\bfa-[a-z0-9]+(?:-[a-z0-9]+)*\b(?!-)/g)) nombres.add(nombre);
     }
   }
-  return [...nombres].filter((n) => !MODIFICADORES.has(n)).sort();
+  return [...nombres].filter((n) => !MODIFICADORES.has(n)).sort((a, b) => (a < b ? -1 : 1));
 }

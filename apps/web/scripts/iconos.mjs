@@ -28,7 +28,7 @@ if (desconocidos.length) throw new Error(`No están en la versión gratuita de F
 
 const PESOS = { solid: 900, regular: 400 };
 for (const [estilo, peso] of Object.entries(PESOS)) {
-  const codigos = usados.map((n) => catalogo.get(n)).filter((i) => i.estilos.includes(estilo)).map((i) => String.fromCodePoint(parseInt(i.codigo, 16)));
+  const codigos = usados.map((n) => catalogo.get(n)).filter((i) => i.estilos.includes(estilo)).map((i) => String.fromCodePoint(Number.parseInt(i.codigo, 16)));
   const fuente = await subsetFont(await leer(`webfonts/fa-${estilo}-${peso}.ttf`), codigos.join(''), { targetFormat: 'woff2' });
   await writeFile(path.join(salida, `${estilo}.woff2`), fuente);
   console.log(`${estilo}.woff2: ${codigos.length} íconos, ${(fuente.length / 1024).toFixed(1)} KB`);
@@ -40,7 +40,7 @@ const css = `/* Generado por scripts/iconos.mjs: no editar a mano. Para agregar 
    Subconjunto de Font Awesome Free ${version}, de Fonticons, Inc. (https://fontawesome.com/license/free):
    íconos CC BY 4.0, tipografías SIL OFL 1.1, código MIT. */
 ${Object.entries(PESOS).map(cara).join('\n')}
-.fa-solid, .fa-regular { display: inline-block; font-family: 'Iconos'; font-style: normal; font-weight: 900; line-height: 1; text-rendering: auto; -webkit-font-smoothing: antialiased; }
+.fa-solid, .fa-regular { display: inline-block; font-family: 'Iconos', sans-serif; font-style: normal; font-weight: 900; line-height: 1; text-rendering: auto; -webkit-font-smoothing: antialiased; }
 .fa-regular { font-weight: 400; }
 .fa-spin { animation: fa-spin 1.2s linear infinite; }
 @keyframes fa-spin { to { transform: rotate(360deg); } }

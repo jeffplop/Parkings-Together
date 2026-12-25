@@ -12,7 +12,7 @@ const MINIMO = 3;
 export default function Opiniones() {
   const [opiniones, setOpiniones] = useState([]);
   useEffect(() => {
-    api.mapas.ultimasResenas().then((res) => { if (res.success) setOpiniones(res.data); });
+    void api.mapas.ultimasResenas().then((res) => { if (res.success) setOpiniones(res.data); });
   }, []);
   if (opiniones.length < MINIMO) return null;
   return (

@@ -33,7 +33,8 @@ export default function Navbar() {
   const avisos = useAvisos(usuario?.id);
   const menu = useRef(null);
   const principales = usuario ? CON_SESION : VISITA;
-  const nombre = usuario?.user_metadata?.nombre || usuario?.email?.split('@')[0] || 'Mi cuenta';
+  // El de la cuenta es el que puso al registrarse; el de su perfil, el que usa ahora.
+  const nombre = avisos.nombre || usuario?.user_metadata?.nombre || usuario?.email?.split('@')[0] || 'Mi cuenta';
   const pendientes = avisos.mensajes + avisos.reservas;
 
   const enlace = ({ href, texto, icono, aviso, que }, conIcono) => (

@@ -14,17 +14,30 @@ export function tarifa({ precio_hora, price_per_day, price_per_minute } = {}) {
 const HORA = { hour: '2-digit', minute: '2-digit', hour12: false };
 const DIA = { weekday: 'short', day: 'numeric', month: 'short' };
 
-export const hora = (fecha) => new Date(fecha).toLocaleTimeString('es-CL', HORA);
-export const dia = (fecha) => new Date(fecha).toLocaleDateString('es-CL', DIA);
+// `zona` es opcional en todas: sin ella se usa la hora del dispositivo.
+export const hora = (fecha, zona) => new Date(fecha).toLocaleTimeString('es-CL', { ...HORA, timeZone: zona });
+export const dia = (fecha, zona) => new Date(fecha).toLocaleDateString('es-CL', { ...DIA, timeZone: zona });
 export const mesYAnio = (fecha) => new Date(fecha).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' });
 
 /** "vie, 25 dic, 15:30" */
-export const fechaHora = (fecha) => (fecha ? `${dia(fecha)}, ${hora(fecha)}` : 'Sin fecha');
+export const fechaHora = (fecha, zona) => (fecha ? `${dia(fecha, zona)}, ${hora(fecha, zona)}` : 'Sin fecha');
 
 /** "vie, 25 dic, 15:30 a 17:30"; repite el día solo si termina en otro. */
-export function rango(inicio, fin) {
-  const mismoDia = new Date(inicio).toDateString() === new Date(fin).toDateString();
-  return `${fechaHora(inicio)} a ${mismoDia ? hora(fin) : fechaHora(fin)}`;
+export function rango(inicio, fin, zona) {
+  const mismoDia = dia(inicio, zona) === dia(fin, zona);
+  return `${fechaHora(inicio, zona)} a ${mismoDia ? hora(fin, zona) : fechaHora(fin, zona)}`;
+}
+
+/** Zona horaria de un punto de Chile. Aysén y Magallanes no cambian la hora en invierno. */
+function zonaDe({ lat, lng }) {
+  if (lng < -100) return 'Pacific/Easter';
+  return lat < -43.7 ? 'America/Punta_Arenas' : 'America/Santiago';
+}
+
+/** El horario con el reloj del estacionamiento, o null si es el mismo del dispositivo. */
+export function rangoEnElLugar(inicio, fin, lugar) {
+  const alla = rango(inicio, fin, zonaDe(lugar));
+  return alla === rango(inicio, fin) ? null : alla;
 }
 
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;

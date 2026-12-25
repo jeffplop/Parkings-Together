@@ -10,6 +10,9 @@ import { disponibilidad } from '../lib/lugares';
 import { MAP_TILES_URL, MAP_TILES_OPTIONS } from '../lib/mapTiles';
 import './Map.css';
 
+/** Cuánto después de un gesto se le atribuye el movimiento: la rueda y las teclas animan el mapa. */
+const GESTO_MS = 1_000;
+
 const sinMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Crea un elemento con texto: nunca se arma HTML con datos de los usuarios. */
@@ -45,7 +48,8 @@ function iconoDeGrupo(grupo) {
  * @param {{lat,lng}|null} ubicacion       Dónde está la persona (null si no se sabe).
  * @param {number|null} radio              Km alrededor del centro; null = todo el país.
  * @param {Function} onElegir              Recibe el estacionamiento elegido.
- * @param {Function} [onMover]             Recibe { lat, lng, km } cuando la persona mueve el mapa.
+ * @param {Function} [onMover]             Recibe { lat, lng, km } cuando la persona mueve el mapa, y
+ *                                         null cuando el mapa vuelve a encuadrar los resultados.
  * @param {boolean} [incrustado]           Dentro de una página larga: no captura la rueda ni el dedo.
  */
 export default function Mapa({ centro = null, ubicacion = null, radio = null, lugares, seleccionadoId = null, onElegir, onMover, incrustado = false }) {
@@ -77,6 +81,7 @@ export default function Mapa({ centro = null, ubicacion = null, radio = null, lu
     const punto = [centro.lat, centro.lng];
     const zona = L.circle(punto, { radius: radio * 1000, color: '#60a5fa', weight: 1, dashArray: '4 6', fillColor: '#3b82f6', fillOpacity: 0.06, interactive: false }).addTo(mapa);
     mapa.flyToBounds(zona.getBounds(), { duration: 0.8, animate: !sinMovimiento() });
+    mover(null);
     const destino = centro.nombre && L.marker(punto, { icon: icono(elemento('i', 'pt-destino fa-solid fa-location-dot')), interactive: false, keyboard: false }).addTo(mapa);
     return () => {
       zona.remove();
@@ -88,6 +93,7 @@ export default function Mapa({ centro = null, ubicacion = null, radio = null, lu
   const ids = radio === null ? lugares.map((p) => p.id).join() : '';
   const encuadrarResultados = useEffectEvent(() => {
     mapa.fitBounds(L.latLngBounds(lugares.map((p) => [p.lat, p.lng])), { padding: [40, 40], maxZoom: 15, animate: !sinMovimiento() });
+    mover(null);
   });
   useEffect(() => {
     if (mapa && ids) encuadrarResultados();
@@ -140,15 +146,34 @@ export default function Mapa({ centro = null, ubicacion = null, radio = null, lu
     if (pin) grupo.current.zoomToShowLayer(pin.marca, () => mapa.panInside(pin.marca.getLatLng(), { padding: [60, 60] }));
   }, [mapa, seleccionadoId]);
 
+  // El mapa también se mueve solo, al elegir un pin o cambiar de destino. Cuenta lo que hace la
+  // persona: arrastrar, la rueda, dos dedos, el teclado o los botones de acercar y alejar.
   useEffect(() => {
     if (!mapa) return undefined;
+    const caja = mapa.getContainer();
+    let ultimoGesto = 0;
     const avisar = () => {
       const c = mapa.getCenter();
       const borde = mapa.getBounds().getNorthEast();
       mover({ lat: c.lat, lng: c.lng, km: distanciaKm(c.lat, c.lng, borde.lat, borde.lng) });
     };
-    mapa.on('dragend', avisar);
-    return () => { mapa.off('dragend', avisar); };
+    const alTerminar = () => { if (Date.now() - ultimoGesto < GESTO_MS) avisar(); };
+    const GESTOS = {
+      wheel: () => true,
+      dblclick: () => true,
+      touchstart: (e) => e.touches.length > 1,
+      keydown: (e) => e.target === caja, // en un pin, Enter lo elige
+      click: (e) => Boolean(e.target.closest('.leaflet-control-zoom')),
+    };
+    const anotar = (e) => { if (GESTOS[e.type](e)) ultimoGesto = Date.now(); };
+    // En captura: los botones de Leaflet no dejan subir sus eventos.
+    const opciones = { capture: true, passive: true };
+    for (const tipo of Object.keys(GESTOS)) caja.addEventListener(tipo, anotar, opciones);
+    mapa.on('dragend', avisar).on('moveend', alTerminar);
+    return () => {
+      for (const tipo of Object.keys(GESTOS)) caja.removeEventListener(tipo, anotar, opciones);
+      mapa.off('dragend', avisar).off('moveend', alTerminar);
+    };
   }, [mapa]);
 
   return <div ref={montar} className="pt-mapa" role="region" aria-label="Mapa de estacionamientos" />;

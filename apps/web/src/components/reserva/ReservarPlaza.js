@@ -44,7 +44,7 @@ export default function ReservarPlaza({ lugar, onCerrar, onReservada }) {
   useEffect(borrarBorrador, []);
 
   const soltar = useCallback(() => {
-    if (retencion.current) api.mapas.soltar(retencion.current);
+    if (retencion.current) void api.mapas.soltar(retencion.current);
     retencion.current = null;
   }, []);
   useEffect(() => soltar, [soltar]);

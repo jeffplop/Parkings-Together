@@ -1,6 +1,6 @@
 import { useAhora } from '../../hooks/useAhora';
 import { calcBreakdown } from '../../lib/pricing';
-import { duracion, fechaHora, hora, paraCampoFecha, pesos } from '../../lib/formato';
+import { duracion, fechaHora, hora, paraCampoFecha, pesos, rangoEnElLugar } from '../../lib/formato';
 import Aviso from '../ui/Aviso';
 import ui from '../ui/ui.module.css';
 import s from './reserva.module.css';
@@ -47,7 +47,9 @@ export default function PasoHorario({ lugar, horario, onCambio, dias, precio, er
   const ajustar = (delta) => cambiar({ minutos: Math.min(MAXIMO, Math.max(salto, minutos + delta)) });
   const inicio = cuando === 'ahora' ? ahora : Date.parse(llegada);
   const salida = Number.isNaN(inicio) ? null : new Date(inicio + minutos * 60_000);
-  const lineas = calcBreakdown(0, 0, minutos, lugar);
+  const enElLugar = salida && rangoEnElLugar(inicio, salida, lugar);
+  // Lo que ya se pagó no cambia, aunque la tarifa de hoy sea otra.
+  const lineas = duracionFija ? [] : calcBreakdown(0, 0, minutos, lugar);
 
   return (
     <form className={s.paso} onSubmit={(e) => { e.preventDefault(); onSeguir(); }}>
@@ -107,13 +109,14 @@ export default function PasoHorario({ lugar, horario, onCambio, dias, precio, er
           </button>
         </div>
         {duracionFija && <p className={ui.ayuda}>Ya la pagaste. Para cambiar la duración, cancélala y reserva de nuevo.</p>}
+        {enElLugar && <Aviso tipo="atencion">Tu dispositivo no usa la hora del estacionamiento. Allá, la reserva es {enElLugar}.</Aviso>}
       </fieldset>
 
       <dl className={s.cuenta}>
         {lineas.map((l) => (
           <div key={l.label}><dt>{l.label} <small>{l.rate}</small></dt><dd>{pesos(l.sub)}</dd></div>
         ))}
-        <div className={s.total}><dt>Total</dt><dd>{precio > 0 ? pesos(precio) : 'Gratis'}</dd></div>
+        <div className={s.total}><dt>{duracionFija ? 'Ya pagaste' : 'Total'}</dt><dd>{precio > 0 ? pesos(precio) : 'Gratis'}</dd></div>
       </dl>
 
       {error && <Aviso tipo="error">{error}</Aviso>}

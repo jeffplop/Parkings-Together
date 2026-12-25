@@ -17,7 +17,7 @@ export default function EnElMapa() {
   const [minutos, setMinutos] = useState(120);
 
   useEffect(() => {
-    api.mapas.buscar({}).then((res) => setLugares(res.success ? res.data : []));
+    void api.mapas.buscar({}).then((res) => setLugares(res.success ? res.data : []));
   }, []);
 
   const baratos = useMemo(

@@ -27,7 +27,7 @@ function useLugares() {
   const [vuelta, setVuelta] = useState(0);
   useEffect(() => {
     let vigente = true;
-    api.mapas.buscar({}).then((res) => {
+    void api.mapas.buscar({}).then((res) => {
       if (!vigente) return;
       const fallo = !res.success || res.degraded;
       setEstado(fallo ? { lugares: null, error: mensajeDeError(res, 'No pudimos cargar los estacionamientos.') } : { lugares: res.data, error: null });

@@ -40,12 +40,14 @@ export default function FormularioLugar({ usuario, plan, lugar }) {
     const vehiculos = campos.getAll('vehiculo');
     const faltas = {
       ...(!ubicacion.punto && { punto: 'Falta marcar la ubicación en el mapa.' }),
+      ...(ubicacion.porRevisar && { direccion: 'Cambiaste la dirección y la marca sigue donde estaba. Pulsa «Ubicar en el mapa» o muévela; si ya está bien, guarda otra vez.' }),
       ...(!campos.get('nombre').trim() && { nombre: 'Ponle un nombre para reconocerlo.' }),
       ...(vehiculos.length === 0 && { vehiculo: 'Elige al menos un tipo de vehículo.' }),
       ...(!(Number(precios.hora) > 0) && { precioHora: 'Indica cuánto cobras por hora.' }),
     };
     setErrores(faltas);
     setError(null);
+    setUbicacion((previa) => ({ ...previa, porRevisar: false })); // se avisa una vez
     const [primera] = Object.keys(faltas);
     if (primera) {
       const campo = formulario.elements[primera === 'punto' ? 'direccion' : primera];
@@ -64,7 +66,7 @@ export default function FormularioLugar({ usuario, plan, lugar }) {
       setOcupado(false);
       return setError(mensajeDeError(res, 'No pudimos guardar. Lo que escribiste sigue aquí; inténtalo de nuevo.'));
     }
-    borrarFotos('parking-photos', (lugar?.photos ?? []).filter((f) => !fotos.includes(f)));
+    void borrarFotos('parking-photos', (lugar?.photos ?? []).filter((f) => !fotos.includes(f)));
     toast.success(lugar ? 'Cambios guardados.' : 'Tu lugar ya está publicado.');
     return router.push(PANEL);
   }
@@ -77,7 +79,7 @@ export default function FormularioLugar({ usuario, plan, lugar }) {
 
       <section>
         <h2>¿Dónde está?</h2>
-        <Ubicacion valor={ubicacion} onCambio={setUbicacion} error={errores.punto} />
+        <Ubicacion valor={ubicacion} onCambio={setUbicacion} errores={errores} />
       </section>
 
       <section>

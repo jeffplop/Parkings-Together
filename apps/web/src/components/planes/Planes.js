@@ -62,7 +62,7 @@ export default function Planes({ demostracion }) {
   useEffect(() => {
     if (!usuario) return undefined;
     let vigente = true;
-    api.premium.estado().then((res) => {
+    void api.premium.estado().then((res) => {
       if (!vigente || !res.success) return;
       setPlanActual(res.data.plan || 'free');
       if (res.data.rol === 'arrendador') setAudiencia('arrendador');

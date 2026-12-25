@@ -42,7 +42,7 @@ export default function Precios({ valor, onCambio, punto, plan, error }) {
         <Campo etiqueta="Precio por día (opcional)" name="pricePerDay" value={valor.dia} onChange={cambiar('dia')} ayuda="Lo máximo que se cobra por 24 horas." {...importe} />
         <Campo etiqueta="Precio por minuto (opcional)" name="pricePerMinute" value={valor.minuto} onChange={cambiar('minuto')} ayuda="Sin él, los minutos se cobran en proporción a la hora." {...importe} step="any" />
       </div>
-      {tarifas.precio_hora && (
+      {tarifas.precio_hora > 0 && (
         <table className={s.tabla}>
           <caption>Así se cobraría</caption>
           <thead><tr><th scope="col">Estadía</th><th scope="col">Paga el conductor</th><th scope="col">Recibes tú</th></tr></thead>

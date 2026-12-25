@@ -418,7 +418,7 @@ paths:
                   devolucion:
                     type: string
                     enum: [devuelta, pendiente, no_corresponde]
-                    description: Al cancelar una reserva pagada.
+                    description: Al cancelar una reserva pagada. `pendiente` también si aún no se sabe cómo terminó su pago.
         '400': { $ref: '#/components/responses/DatosInvalidos' }
         '401': { $ref: '#/components/responses/SinSesion' }
         '403':
@@ -465,7 +465,8 @@ paths:
                   data:
                     type: object
                     properties:
-                      estado: { type: string, enum: [pending, completed, failed, expired, refunded] }
+                      estado: { type: string, enum: [pending, completed, failed, expired, refunded, por_devolver] }
+                      motivo: { type: [string, 'null'], description: 'Por qué no se aceptó: `monto_cambiado`, `reserva_no_vigente`, `reserva_ya_pagada`, `vencido`…' }
                       monto: { type: integer }
                       proveedor: { type: string, enum: [webpay, efectivo, mock] }
                       reserva_id: { type: string, format: uuid }
@@ -550,12 +551,12 @@ paths:
   /api/avisos:
     get:
       tags: [Mensajes]
-      summary: Números de la barra de navegación
+      summary: Nombre y números de la barra de navegación
       security: [{ sesion: [] }]
       responses:
         '200':
-          description: Mensajes sin leer y reservas recibidas por confirmar
-          content: { application/json: { example: { success: true, data: { mensajes: 2, reservas: 1 } } } }
+          description: Nombre de la persona, mensajes sin leer y reservas recibidas por confirmar
+          content: { application/json: { example: { success: true, data: { nombre: Ana Rojas, mensajes: 2, reservas: 1 } } } }
         '401': { $ref: '#/components/responses/SinSesion' }
 
   /api/chat/conversaciones:

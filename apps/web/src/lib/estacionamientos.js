@@ -19,7 +19,7 @@ const precio = (redondear) => (v) => {
   return redondear ? Math.round(n) : n;
 };
 const coordenada = (max) => (v) => {
-  const n = v === null || v === '' ? NaN : Number(v);
+  const n = v === null || v === '' ? Number.NaN : Number(v);
   return Number.isFinite(n) && Math.abs(n) <= max ? n : undefined;
 };
 const plazas = (v) => (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= MAX_PLAZAS ? Number(v) : undefined);

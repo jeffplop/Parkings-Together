@@ -104,6 +104,6 @@
 .pregunta { border-bottom: 1px solid var(--linea); }
 .pregunta summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 2px; color: var(--texto); font-weight: 600; cursor: pointer; list-style: none; }
 .pregunta summary::-webkit-details-marker { display: none; }
-.pregunta summary::after { content: '\f078'; color: var(--texto-3); font-family: 'Iconos'; font-size: 0.75rem; font-weight: 900; }
+.pregunta summary::after { content: '\f078'; color: var(--texto-3); font-family: 'Iconos', sans-serif; font-size: 0.75rem; font-weight: 900; }
 .pregunta[open] summary::after { content: '\f077'; }
 .pregunta p { max-width: 68ch; padding: 0 2px 18px; color: var(--texto-2); line-height: 1.65; }

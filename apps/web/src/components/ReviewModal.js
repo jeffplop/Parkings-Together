@@ -31,7 +31,7 @@ export default function ReviewModal({ reserva, usuarioId, onClose, onSubmit }) {
       const foto = archivo && (await subirFoto('review-photos', usuarioId, archivo));
       const res = await api.reservas.calificar(reserva.id, nota, comentario.trim() || null, foto, editar);
       // La foto que ya no se usa, sea la anterior o la que no se alcanzó a guardar.
-      if (foto) borrarFotos('review-photos', [res.success ? reserva.review_photo_url : foto].filter(Boolean));
+      if (foto) void borrarFotos('review-photos', [res.success ? reserva.review_photo_url : foto].filter(Boolean));
       if (res.success) return onSubmit(editar ? 'Guardamos los cambios de tu reseña.' : 'Gracias, tu reseña ya está publicada.');
       setError(mensajeDeError(res, 'No pudimos guardar la reseña. Inténtalo de nuevo.'));
     } catch (err) {

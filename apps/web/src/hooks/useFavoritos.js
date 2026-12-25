@@ -8,7 +8,7 @@ export function useFavoritos(usuario) {
 
   useEffect(() => {
     if (!usuarioId) return;
-    api.favoritos.listar().then((res) => {
+    void api.favoritos.listar().then((res) => {
       if (res.success) setIds(new Set(res.data.map((f) => f.estacionamiento_id)));
     });
   }, [usuarioId]);
