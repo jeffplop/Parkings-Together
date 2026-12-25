@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@parkings/supabase-db';
 import { api, mensajeDeError } from '../lib/api';
 import { distanciaKm } from '../lib/distancia';
-import { aplicarCambio } from '../lib/lugares';
+import { aplicarCambio, publico } from '../lib/lugares';
 import { useGeolocation } from './useGeolocation';
 
 const ESPERA_MS = 300;
@@ -72,7 +72,7 @@ export function useMapRadar() {
           if (r.lugares.some((p) => p.id === id)) return { ...r, lugares: r.lugares.map((p) => aplicarCambio(p, fila)) };
           const z = zona.current;
           const dentro = z?.centro && distanciaKm(z.centro.lat, z.centro.lng, fila.lat, fila.lng) <= z.radio;
-          return dentro ? { ...r, lugares: [...r.lugares, fila] } : r;
+          return dentro ? { ...r, lugares: [...r.lugares, publico(fila)] } : r;
         });
       })
       .subscribe();

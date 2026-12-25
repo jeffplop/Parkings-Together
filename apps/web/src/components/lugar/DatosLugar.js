@@ -74,8 +74,9 @@ export function AccionesLugar({ lugar, usuario }) {
 
   return (
     <div className={s.acciones}>
-      <a className={boton} href={`https://www.google.com/maps/dir/?api=1&destination=${lugar.lat},${lugar.lng}`} target="_blank" rel="noopener noreferrer">
-        <i className="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Cómo llegar
+      {/* De una casa particular se publica un punto aproximado: sirve para ver el barrio, no para llegar. */}
+      <a className={boton} href={`https://www.google.com/maps/${lugar.user_id ? 'search/?api=1&query' : 'dir/?api=1&destination'}=${lugar.lat},${lugar.lng}`} target="_blank" rel="noopener noreferrer">
+        <i className="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> {lugar.user_id ? 'Ver la zona' : 'Cómo llegar'}
       </a>
       {lugar.user_id && lugar.user_id !== usuario?.id && (
         <button type="button" className={boton} onClick={escribir} disabled={abriendoChat}>

@@ -8,6 +8,9 @@ import { randomUUID } from 'node:crypto';
 
 const ACTIVAS = ['pendiente', 'confirmada', 'activa'];
 const seCruzan = (a, b) => a.fecha_inicio < b.fecha_fin && a.fecha_fin > b.fecha_inicio;
+/** Lo que sql/018 deja leer solo al servidor: dónde queda la casa de una persona y su nombre. */
+const PRIVADAS = /\b(direccion|lat|lng|coordenadas|arrendador)\b|\*/;
+const SIN_PERMISO = { data: null, error: { code: '42501', message: 'permission denied for table estacionamientos' } };
 const excepcion = (message) => ({ data: null, error: { code: 'P0001', message } });
 
 export function crearBd(inicial = {}) {
@@ -55,7 +58,7 @@ export function crearBd(inicial = {}) {
       let valores;
       let orden;
       let maximo = Infinity;
-      let pideLugar = false; // ¿el select incluye el estacionamiento de cada fila?
+      let columnas = '';
       const leer = (fila, columna) => {
         const [base, clave] = columna.split('->>');
         return clave ? fila[base]?.[clave] : fila[base];
@@ -68,6 +71,10 @@ export function crearBd(inicial = {}) {
       function ejecutar() {
         const fallaForzada = bd.fallas.find((x) => x.tabla === tabla && x.accion === accion);
         if (fallaForzada) return { data: null, error: fallaForzada.error };
+
+        const relacion = columnas.match(/estacionamientos\(([^)]*)\)/)?.[1];
+        const delLugar = tabla === 'estacionamientos' ? columnas : relacion ?? '';
+        if (uid !== undefined && PRIVADAS.test(delLugar)) return SIN_PERMISO;
 
         if (accion === 'insert') {
           const filas = [].concat(valores).map((v) => ({ id: randomUUID(), created_at: new Date().toISOString(), ...(tabla === 'estacionamientos' && { activo: true }), ...v }));
@@ -89,7 +96,7 @@ export function crearBd(inicial = {}) {
         }
         if (orden) filas.sort((a, b) => (a[orden.columna] < b[orden.columna] ? -1 : 1) * (orden.ascending ? 1 : -1));
         const conRelacion = filas.slice(0, maximo).map((f) =>
-          pideLugar && 'estacionamiento_id' in f ? { ...f, estacionamiento: tablas.estacionamientos.find((e) => e.id === f.estacionamiento_id) ?? null } : f,
+          relacion ? { ...f, estacionamiento: tablas.estacionamientos.find((e) => e.id === f.estacionamiento_id) ?? null } : f,
         );
         return { data: structuredClone(conRelacion), error: null };
       }
@@ -101,7 +108,7 @@ export function crearBd(inicial = {}) {
       };
 
       const consulta = {
-        select: (columnas = '*') => { pideLugar ||= /estacionamientos?[:!(]/.test(columnas); return consulta; },
+        select: (c = '*') => { columnas = c; return consulta; },
         insert: (v) => { accion = 'insert'; valores = v; return consulta; },
         update: (v) => { accion = 'update'; valores = v; return consulta; },
         upsert: (v) => {
@@ -134,7 +141,7 @@ export function crearBd(inicial = {}) {
     const conversacion = (id) => tablas.conversaciones.find((c) => c.id === id && participa(c, uid));
     const RPC = {
       // Como en producción: hasta sql/017 devuelve lugares de todo el país.
-      buscar_estacionamientos_radio: () => ({ data: structuredClone(tablas.estacionamientos.filter((e) => e.activo)), error: null }),
+      buscar_estacionamientos_radio: () => (uid !== undefined ? SIN_PERMISO : { data: structuredClone(tablas.estacionamientos.filter((e) => e.activo)), error: null }),
       obtener_resenas: ({ p_estacionamiento_id }) => ({
         data: tablas.reservas.filter((r) => r.estacionamiento_id === p_estacionamiento_id && r.calificacion).map((r) => {
           const autor = tablas.perfiles.find((p) => p.id === r.conductor_id);

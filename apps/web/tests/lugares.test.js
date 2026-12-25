@@ -14,6 +14,7 @@ import { __m } from '@parkings/supabase-db';
 import { crearBd } from './apoyo/bdEnMemoria.js';
 import { llamar } from './apoyo/llamar.js';
 import { DELETE as borrar, GET as buscar, PATCH as editar, POST as publicar } from '../app/api/mapas/search/route.js';
+import { distanciaKm } from '../src/lib/distancia.js';
 import { aplicarCambio, cuposLibres, disponibilidad, filtrarLugares, FILTROS_VACIOS, mejorEvaluados, ordenarLugares } from '../src/lib/lugares.js';
 
 const [HUGO, ANA] = ['hugo', 'ana'];
@@ -54,6 +55,25 @@ describe('búsqueda pública', () => {
       expect(texto).toContain('Hugo');
       expect(texto).not.toMatch(/Calle Falsa|Rojas|direccion/);
     }
+  });
+
+  test('de una casa particular publica un punto aproximado; a su anfitrión le da el exacto', async () => {
+    Object.assign(bd.tablas.estacionamientos[0], { lat: -33.426312, lng: -70.617145, coordenadas: '0101000020E6' });
+    for (const query of ['?id=1', '?lat=-33.43&lng=-70.61&radius=5', `?userId=${HUGO}`]) {
+      const { datos } = await consultar(query);
+      const visto = [datos.data].flat()[0];
+      expect(visto).toMatchObject({ id: 1, lat: -33.426, lng: -70.617 });
+      expect(visto).not.toHaveProperty('coordenadas');
+      // La distancia sale del punto publicado: con la real se podría deducir dónde queda.
+      if (visto.km) expect(visto.km).toBeCloseTo(distanciaKm(-33.43, -70.61, -33.426, -70.617), 9);
+    }
+    const { datos } = await consultar(`?userId=${HUGO}`, HUGO);
+    expect(datos.data[0]).toMatchObject({ lat: -33.426312, lng: -70.617145, direccion: 'Calle Falsa 1' });
+  });
+
+  test('de un recinto sin anfitrión publica el punto exacto', async () => {
+    Object.assign(bd.tablas.estacionamientos[1], { lat: -34.170512, lng: -70.740123 });
+    expect((await consultar('?id=2')).datos.data).toMatchObject({ lat: -34.170512, lng: -70.740123 });
   });
 
   test('la nota y la cantidad de reseñas salen de las reseñas, no de lo guardado', async () => {
@@ -199,5 +219,10 @@ describe('orden y filtros en pantalla', () => {
     const antes = { id: 1, total_spots: 6, occupied_spots: 1, libres: 3, arrendador: 'Hugo R.' }; // 2 reservadas
     expect(aplicarCambio(antes, { id: 1, total_spots: 6, occupied_spots: 0, arrendador: 'Hugo Rojas' })).toMatchObject({ libres: 4, arrendador: 'Hugo R.' });
     expect(aplicarCambio(antes, { id: 2, total_spots: 1 })).toBe(antes);
+    // La fila de la base trae la casa exacta: no llega a la pantalla.
+    const privada = { ...antes, user_id: HUGO, lat: -33.426, lng: -70.617 };
+    const cambio = aplicarCambio(privada, { id: 1, total_spots: 4, lat: -33.426312, lng: -70.617145, direccion: 'Calle Falsa 1' });
+    expect(cambio).toMatchObject({ lat: -33.426, lng: -70.617 });
+    expect(cambio).not.toHaveProperty('direccion');
   });
 });

@@ -15,10 +15,10 @@ async function hecho(consulta) {
 
 /**
  * Todo lo que la plataforma guarda de la persona.
- * @param {object} db  Cliente de la persona: RLS limita las filas a las suyas.
+ * @param {object} bd  Cliente confiable: cada consulta se limita aquí a las filas de `id`.
  */
-export async function datosDe(db, { id, email, created_at, user_metadata }) {
-  const filas = (tabla, columna) => hecho(db.from(tabla).select('*').eq(columna, id));
+export async function datosDe(bd, { id, email, created_at, user_metadata }) {
+  const filas = (tabla, columna) => hecho(bd.from(tabla).select('*').eq(columna, id));
   const [perfil, vehiculos, favoritos, estacionamientos, reservas, pagos, mensajes] = await Promise.all([
     filas('perfiles', 'id'),
     filas('vehiculos', 'user_id'),

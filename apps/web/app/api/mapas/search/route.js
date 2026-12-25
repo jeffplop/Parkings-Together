@@ -11,10 +11,11 @@ import { supabase } from '@parkings/supabase-db';
 import { regionDe } from '../../../../src/lib/comunas-chile';
 import { leerEstacionamiento } from '../../../../src/lib/estacionamientos';
 import { nombreCorto } from '../../../../src/lib/formato';
-import { buscarCerca, leerLugar, prepararLugares, publico } from '../../../../src/lib/lugaresPublicos';
+import { publico } from '../../../../src/lib/lugares';
+import { buscarCerca, leerLugar, prepararLugares } from '../../../../src/lib/lugaresPublicos';
 import { maximoPublicados } from '../../../../src/lib/planes';
 import { serverError, logSecurityEvent } from '../../../../src/lib/security';
-import { getSesion } from '../../../../src/lib/sesion';
+import { clienteConfiable, getSesion } from '../../../../src/lib/sesion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,11 +55,11 @@ async function porId(request, id) {
   }
 }
 
-/** Todos los de un anfitrión. Los desactivados y la dirección, solo si es quien pregunta. */
+/** Todos los de un anfitrión. Los desactivados y la ubicación exacta, solo si es quien pregunta. */
 async function deAnfitrion(request, userId) {
   const sesion = await getSesion(request);
   const esSuyo = sesion?.user.id === userId;
-  let consulta = (esSuyo ? sesion.db : supabase).from('estacionamientos').select('*').eq('user_id', userId);
+  let consulta = clienteConfiable(sesion?.db ?? supabase).from('estacionamientos').select('*').eq('user_id', userId);
   if (!esSuyo) consulta = consulta.eq('activo', true);
   const { data, error } = await consulta;
   if (error) return lecturaDegradada(error);
@@ -91,7 +92,7 @@ export async function GET(request) {
       if (error) return lecturaDegradada(error);
       lista = precioMin === null ? filas : filas.filter((p) => p.precio_hora === null || p.precio_hora >= precioMin);
     } else {
-      let consulta = supabase.from('estacionamientos').select('*').eq('activo', true);
+      let consulta = clienteConfiable(supabase).from('estacionamientos').select('*').eq('activo', true);
       if (texto) consulta = consulta.ilike('nombre', `%${texto.replace(/[\\%_]/g, '\\$&')}%`);
       if (comuna) consulta = consulta.ilike('comuna', comuna);
       if (soloPmr) consulta = consulta.eq('es_pmr', true);
@@ -119,6 +120,9 @@ async function exigirSesion(request) {
   if (!sesion) logSecurityEvent(request, 'unauthenticated', { bucket: 'mapas' });
   return sesion;
 }
+
+/** Fila completa, para devolvérsela a su anfitrión después de una escritura. */
+const filaCompleta = (db, id) => clienteConfiable(db).from('estacionamientos').select('*').eq('id', id).maybeSingle();
 
 /**
  * Respuesta de una escritura. RLS no da error si el estacionamiento es de otra persona:
@@ -160,7 +164,7 @@ export async function POST(request) {
     const limite = await sobreElLimite(db, user.id, perfil?.plan);
     if (limite) return limite;
 
-    const { data, error } = await db
+    const { data: creado, error } = await db
       .from('estacionamientos')
       .insert({
         total_spots: 1,
@@ -174,12 +178,13 @@ export async function POST(request) {
         reviews_count: 0,
         user_id: user.id,
       })
-      .select()
+      .select('id')
       .single();
     if (error) return serverError(request, error);
     // Quien publica pasa a ser anfitrión: su panel y sus planes son los de anfitrión.
     if (perfil && perfil.rol !== 'arrendador') await db.from('perfiles').update({ rol: 'arrendador' }).eq('id', user.id);
-    return NextResponse.json({ success: true, data }, { status: 201 });
+    const { data } = await filaCompleta(db, creado.id);
+    return NextResponse.json({ success: true, data: data ?? creado }, { status: 201 });
   } catch (err) {
     return serverError(request, err);
   }
@@ -195,8 +200,10 @@ export async function PATCH(request) {
     const id = Number(body.id);
     if (!Number.isInteger(id) || id <= 0) return fallo(400, 'Se requiere id.');
 
-    const guardar = (cambios) =>
-      db.from('estacionamientos').update(cambios).eq('id', id).eq('user_id', user.id).select().maybeSingle();
+    const guardar = async (cambios) => {
+      const cambio = await db.from('estacionamientos').update(cambios).eq('id', id).eq('user_id', user.id).select('id').maybeSingle();
+      return cambio.data ? filaCompleta(db, id) : cambio;
+    };
 
     if (body.action === 'toggleActivo') {
       const { data: actual } = await db.from('estacionamientos').select('activo').eq('id', id).maybeSingle();

@@ -1,7 +1,18 @@
 // Qué estacionamientos se muestran, en qué orden y con qué color. Funciones puras: las
 // usan el mapa, la lista, el ranking y las pruebas.
 
+import { puntoAproximado } from './distancia';
+import { nombreCorto } from './formato';
 import { calcTotal } from './pricing';
+
+/**
+ * Fila sin lo que identifica a la persona ni su casa: sin dirección ni apellido, y con un
+ * punto aproximado. Los exactos los recibe quien tiene una reserva confirmada, en
+ * /api/reservas/manage. Los lugares sin anfitrión son recintos públicos y van tal cual.
+ */
+export function publico({ direccion: _d, coordenadas: _c, ...lugar }) {
+  return lugar.user_id ? { ...lugar, ...puntoAproximado(lugar), arrendador: nombreCorto(lugar.arrendador) } : lugar;
+}
 
 /** Plazas libres ahora. El servidor manda `libres`; si no viene, lo informado por el anfitrión. */
 export function cuposLibres({ libres, total_spots, occupied_spots } = {}) {
@@ -71,7 +82,7 @@ export function ordenarLugares(lugares, orden, minutos = 60) {
  */
 export function aplicarCambio(lugar, fila) {
   if (lugar.id !== fila.id) return lugar;
-  const nuevo = { ...lugar, ...fila, arrendador: lugar.arrendador };
+  const nuevo = { ...lugar, ...publico({ ...lugar, ...fila }), arrendador: lugar.arrendador };
   if (typeof lugar.libres === 'number') {
     const reservadas = Math.max(0, lugar.total_spots - (lugar.occupied_spots || 0) - lugar.libres);
     nuevo.libres = Math.max(0, fila.total_spots - (fila.occupied_spots || 0) - reservadas);

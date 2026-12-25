@@ -19,7 +19,11 @@ export const POLITICA_CANCELACION =
   `Puedes cancelar y recuperar el 100 % hasta ${MINUTOS_DE_GRACIA} minutos después de la hora de llegada. ` +
   'Si cancela el anfitrión, siempre se te devuelve todo.';
 
-const DURACION_MAXIMA_MS = 31 * 24 * 60 * 60_000;
+export const DIAS_MAXIMOS = 31;
+
+/** Reservas por confirmar que puede tener una persona a la vez, para que no acapare plazas. */
+export const MAX_SIN_CONFIRMAR = 5;
+
 const MINUTO = 60_000;
 
 /**
@@ -43,8 +47,8 @@ export function validarVentanaReserva(inicio, fin, ahora = Date.now()) {
   if (ini < ahora - MINUTO) {
     return { ok: false, error: 'La reserva no puede comenzar en el pasado.' };
   }
-  if (f - ini > DURACION_MAXIMA_MS) {
-    return { ok: false, error: 'Una reserva puede durar 31 días como máximo.' };
+  if (f - ini > DIAS_MAXIMOS * 24 * 60 * MINUTO) {
+    return { ok: false, error: `Una reserva puede durar ${DIAS_MAXIMOS} días como máximo.` };
   }
   return { ok: true };
 }

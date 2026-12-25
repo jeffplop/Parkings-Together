@@ -76,7 +76,7 @@ export default function PaginaLugar({ lugar, resenas, cercanos }) {
           <section>
             <h2>Detalles</h2>
             <DetallesLugar lugar={lugar} />
-            {lugar.user_id && <p className={ui.ayuda}>Verás la dirección exacta cuando tu reserva esté confirmada.</p>}
+            {lugar.user_id && <p className={ui.ayuda}>En el mapa ves un punto aproximado. La dirección exacta aparece cuando se confirma tu reserva.</p>}
           </section>
           <section id="resenas">
             <h2>Reseñas{total > 0 && ` (${total})`}</h2>

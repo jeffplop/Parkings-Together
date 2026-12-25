@@ -6,6 +6,7 @@
 
 import { NextResponse } from 'next/server';
 import { supabase } from '@parkings/supabase-db';
+import { clienteConfiable } from '../../../../src/lib/sesion';
 import { distanciaKm } from '../../../../src/lib/distancia';
 import { rateLimit, clientIp } from '../../../../src/lib/rateLimit';
 import { serverError } from '../../../../src/lib/security';
@@ -39,7 +40,7 @@ export async function GET(request) {
     }
 
     // Comparables: estacionamientos activos con precio, dentro de ~3 km.
-    const { data, error } = await supabase
+    const { data, error } = await clienteConfiable(supabase)
       .from('estacionamientos')
       .select('lat, lng, precio_hora')
       .eq('activo', true);

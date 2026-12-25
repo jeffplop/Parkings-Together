@@ -16,6 +16,7 @@
 import { NextResponse } from 'next/server';
 import { conEstadoDePago, devolverPago, pagoVigente } from '../../../../src/lib/cobros';
 import { cerrarTerminadas, liberarImpagas, plazasEnHorario } from '../../../../src/lib/disponibilidad';
+import { puntoAproximado } from '../../../../src/lib/distancia';
 import { nombreCorto } from '../../../../src/lib/formato';
 import { diasDeAnticipacion } from '../../../../src/lib/planes';
 import {
@@ -38,16 +39,18 @@ const CAMPOS =
 
 const fallo = (status, error) => NextResponse.json({ success: false, error }, { status });
 
-/** El conductor conoce la dirección exacta cuando la reserva ya está confirmada. */
+/** El conductor conoce la ubicación exacta cuando la reserva ya está confirmada. */
 function paraConductor({ conductor_id: _, estacionamiento, ...reserva }) {
   if (!estacionamiento) return { ...reserva, estacionamiento: null };
   const { user_id: anfitrionId, arrendador, direccion, ...lugar } = estacionamiento;
+  const exacta = !anfitrionId || ['confirmada', 'activa', 'completada'].includes(reserva.estado);
   return {
     ...reserva,
     estacionamiento: {
       ...lugar,
+      ...(!exacta && puntoAproximado(lugar)),
       anfitrion: anfitrionId ? nombreCorto(arrendador) : null,
-      direccion: ['confirmada', 'activa', 'completada'].includes(reserva.estado) ? direccion : null,
+      direccion: exacta ? direccion : null,
     },
   };
 }
@@ -82,7 +85,7 @@ export async function GET(request) {
     }
 
     await Promise.all([liberarImpagas(bd, columna, valores), cerrarTerminadas(bd, columna, valores)]);
-    const { data, error } = await db
+    const { data, error } = await bd
       .from('reservas')
       .select(CAMPOS)
       .in(columna, valores)
@@ -180,7 +183,7 @@ async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }
 
   const { data: actual } = await db
     .from('reservas')
-    .select('id, spot_label, precio_total, estacionamiento:estacionamientos(*)')
+    .select('id, spot_label, precio_total, estacionamiento:estacionamientos(id, es_pmr, total_spots, occupied_spots, precio_hora, price_per_minute, price_per_day)')
     .eq('id', reserva_id)
     .single();
   const lugar = actual?.estacionamiento;

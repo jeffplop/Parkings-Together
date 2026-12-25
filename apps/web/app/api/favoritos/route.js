@@ -13,7 +13,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const CAMPOS =
-  'id, created_at, estacionamiento_id, estacionamiento:estacionamientos(id, nombre, comuna, precio_hora, price_per_minute, price_per_day, es_pmr, rating, reviews_count, activo, lat, lng)';
+  'id, created_at, estacionamiento_id, estacionamiento:estacionamientos(id, nombre, comuna, precio_hora, price_per_minute, price_per_day, es_pmr, rating, reviews_count, activo)';
 
 const fallo = (status, error) => NextResponse.json({ success: false, error, data: [] }, { status });
 

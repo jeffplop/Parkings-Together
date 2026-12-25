@@ -73,7 +73,7 @@ export default function Ubicacion({ valor, onCambio, error }) {
       <div className={s.conBoton}>
         <Campo
           etiqueta="Dirección" name="direccion" value={valor.direccion} maxLength={200} autoComplete="street-address" placeholder="Calle y número"
-          ayuda="Solo la ve quien tiene una reserva confirmada. En el mapa público se ve el punto que marques."
+          ayuda="La dirección y el punto exacto los ve quien tiene una reserva confirmada. En el mapa público aparece un punto aproximado, a menos de 100 metros."
           onChange={(e) => { escrita.current = e.target.value !== ''; cambiar({ direccion: e.target.value }); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (valor.direccion.trim()) buscar(); } }}
         />

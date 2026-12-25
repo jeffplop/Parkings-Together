@@ -12,17 +12,24 @@ import { supabase } from '@parkings/supabase-db';
 import { liberarImpagas, plazasEnHorario } from '../../../../src/lib/disponibilidad';
 import { diasDeAnticipacion } from '../../../../src/lib/planes';
 import { rateLimit, clientIp } from '../../../../src/lib/rateLimit';
-import { ESTADOS_ACTIVOS, leerPatente, precioReserva, validarAnticipacion, validarVentanaReserva } from '../../../../src/lib/reservas';
+import {
+  ESTADOS_ACTIVOS,
+  MAX_SIN_CONFIRMAR,
+  leerPatente,
+  precioReserva,
+  validarAnticipacion,
+  validarVentanaReserva,
+} from '../../../../src/lib/reservas';
 import { errorDeRpc, logSecurityEvent, serverError } from '../../../../src/lib/security';
 import { clienteConfiable, getSesion } from '../../../../src/lib/sesion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Tope por persona, para que una cuenta no bloquee plazas que no va a usar. */
-const MAX_SIN_CONFIRMAR = 5;
 const CAMPOS =
   'id, estado, fecha_inicio, fecha_fin, precio_total, spot_label, duration_hours, estacionamiento_id, created_at';
+
+const DEL_LUGAR = 'id, user_id, activo, es_pmr, total_spots, occupied_spots, precio_hora, price_per_minute, price_per_day';
 
 const fallo = (status, error) => NextResponse.json({ success: false, error }, { status });
 
@@ -93,7 +100,7 @@ export async function POST(request) {
     const patente = leerPatente(body.patente);
     if (patente === undefined) return fallo(400, 'La patente no es válida.');
 
-    const { data: lugar, error: errorLugar } = await db.from('estacionamientos').select('*').eq('id', parkingId).maybeSingle();
+    const { data: lugar, error: errorLugar } = await db.from('estacionamientos').select(DEL_LUGAR).eq('id', parkingId).maybeSingle();
     if (errorLugar) return serverError(request, errorLugar);
     if (!lugar) return fallo(404, 'Estacionamiento no encontrado.');
     if (lugar.activo === false) return fallo(409, 'Este estacionamiento no está recibiendo reservas.');

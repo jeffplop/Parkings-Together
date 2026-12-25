@@ -454,12 +454,12 @@ describe('gestionar la reserva', () => {
   });
 
   test('la dirección exacta aparece cuando la reserva está confirmada', async () => {
-    Object.assign(bd.tablas.estacionamientos[0], { direccion: 'Los Aromos 123', arrendador: 'Hugo Soto Rojas' });
+    Object.assign(bd.tablas.estacionamientos[0], { direccion: 'Los Aromos 123', arrendador: 'Hugo Soto Rojas', lat: -33.426312, lng: -70.617145 });
     const { id } = await reservaDeAna();
     const ver = async () => (await llamar(listar, { como: ANA, metodo: 'GET' })).datos.data[0].estacionamiento;
-    expect(await ver()).toMatchObject({ direccion: null, anfitrion: 'Hugo S.' });
+    expect(await ver()).toMatchObject({ direccion: null, lat: -33.426, lng: -70.617, anfitrion: 'Hugo S.' });
     await accion(HUGO, { action: 'confirmar', reserva_id: id });
-    expect(await ver()).toMatchObject({ direccion: 'Los Aromos 123' });
+    expect(await ver()).toMatchObject({ direccion: 'Los Aromos 123', lat: -33.426312, lng: -70.617145 });
   });
 
   test('el anfitrión ve el nombre corto de quien reservó, no su identificador', async () => {

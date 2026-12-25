@@ -8,7 +8,7 @@ import { getServiceSupabase } from '@parkings/supabase-db';
 import { cerrarCuenta, datosDe, ingresoReciente } from '../../../src/lib/cuenta';
 import { rateLimit } from '../../../src/lib/rateLimit';
 import { logSecurityEvent, serverError } from '../../../src/lib/security';
-import { getSesion, getToken } from '../../../src/lib/sesion';
+import { clienteConfiable, getSesion, getToken } from '../../../src/lib/sesion';
 import { CONTACTO } from '../../../src/lib/sitio';
 
 export const runtime = 'nodejs';
@@ -29,7 +29,7 @@ export async function GET(request) {
   try {
     const { rechazo, db, user } = await entrar(request);
     if (rechazo) return rechazo;
-    return NextResponse.json({ success: true, data: await datosDe(db, user) }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ success: true, data: await datosDe(clienteConfiable(db), user) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return serverError(request, error);
   }

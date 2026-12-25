@@ -1,21 +1,15 @@
-// Lo que cualquiera puede ver de un estacionamiento. Solo para el servidor: cuenta las
-// reservas y las notas con el cliente confiable y entrega nada más que los totales.
-//
-// Nunca sale la dirección ni el apellido del anfitrión: son casas de particulares. La
-// dirección la ve quien tiene una reserva confirmada, en /api/reservas/manage.
+// Lo que cualquiera puede ver de un estacionamiento. Solo para el servidor: lee con el
+// cliente confiable (sql/018 oculta la ubicación a los demás) y entrega filas `publico`.
 
 import { supabase } from '@parkings/supabase-db';
 import { conCuposLibres } from './disponibilidad';
 import { distanciaKm } from './distancia';
-import { nombreCorto } from './formato';
+import { publico } from './lugares';
 import { conNotaReal } from './resenas';
 import { clienteConfiable } from './sesion';
 
-/** Fila sin los datos privados. */
-export function publico(fila) {
-  const { direccion: _, ...lugar } = fila;
-  return lugar.user_id ? { ...lugar, arrendador: nombreCorto(lugar.arrendador) } : lugar;
-}
+/** Holgura para buscar en la base: el punto que se publica puede quedar a 100 m del real. */
+const HOLGURA_KM = 0.1;
 
 /** Filas listas para mostrar: sin datos privados, con cupos de ahora y su nota real. */
 export async function prepararLugares(filas) {
@@ -27,7 +21,7 @@ export async function prepararLugares(filas) {
 /** Un estacionamiento, aunque esté desactivado; null si no existe. Lanza si falla la base. */
 export async function leerLugar(id) {
   if (!/^\d{1,9}$/.test(String(id))) return null;
-  const { data, error } = await supabase.from('estacionamientos').select('*').eq('id', Number(id)).maybeSingle();
+  const { data, error } = await clienteConfiable(supabase).from('estacionamientos').select('*').eq('id', Number(id)).maybeSingle();
   if (error) throw error;
   return data && (await prepararLugares([data]))[0];
 }
@@ -37,19 +31,20 @@ export async function leerLugar(id) {
  * @returns {Promise<{ filas: Array, error: object|null }>}
  */
 export async function buscarCerca(lat, lng, km, { texto = null, comuna = null, pmr = null, precioMax = null } = {}) {
-  const { data, error } = await supabase.rpc('buscar_estacionamientos_radio', {
+  const { data, error } = await clienteConfiable(supabase).rpc('buscar_estacionamientos_radio', {
     p_lat: lat,
     p_lng: lng,
-    p_radio_km: km,
+    p_radio_km: km + HOLGURA_KM,
     p_q: texto,
     p_comuna: comuna,
     p_pmr: pmr,
     p_precio_max: precioMax,
     p_disponible: null, // los cupos se calculan después, contando también las reservas
   });
-  // El radio se vuelve a aplicar aquí: hasta sql/017 la función compara grados con metros
-  // y devuelve todo el país.
+  // El radio se vuelve a aplicar aquí. Hasta sql/017 la función compara grados con metros y
+  // devuelve todo el país; y medir desde el punto real permitiría deducirlo.
   const filas = (data ?? [])
+    .map(publico)
     .map((p) => ({ ...p, km: distanciaKm(lat, lng, Number(p.lat), Number(p.lng)) }))
     .filter((p) => p.km <= km)
     .sort((a, b) => a.km - b.km);
