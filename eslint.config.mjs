@@ -57,24 +57,10 @@ const config = [
     rules: { 'no-console': 'off' },
   },
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // Reglas del React Compiler (eslint-plugin-react-hooks v6) degradadas a aviso.
-  //
-  // Marcan patrones que FUNCIONAN correctamente pero que impedirían al React
-  // Compiler memoizar de forma óptima. Refactorizar ~21 hooks de una aplicación
-  // ya en producción y con 167 pruebas en verde, solo para satisfacer una regla
-  // de rendimiento, introduce más riesgo de regresión del que elimina.
-  //
-  // Se dejan como AVISO (no se desactivan) para que sigan siendo visibles como
-  // deuda técnica priorizable. Ver docs/adr/0002-politica-de-lint.md.
-  // ───────────────────────────────────────────────────────────────────────────
+  // Ya no lo usa nadie (la reserva está en components/reserva): un aviso no bloquea el CI.
   {
-    rules: {
-      'react-hooks/set-state-in-effect': 'warn',
-      'react-hooks/purity': 'warn',
-      'react-hooks/refs': 'warn',
-      'react-hooks/immutability': 'warn',
-    },
+    files: ['apps/web/src/components/ParkingSelector.js'],
+    rules: { 'react-hooks/immutability': 'warn' },
   },
 ];
 

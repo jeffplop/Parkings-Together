@@ -16,7 +16,7 @@
     "test:coverage": "jest --coverage",
     "test:watch": "jest --watch",
     "audit:ci": "npm audit --audit-level=critical",
-    "verify": "npm run lint && npm test && npm run build",
+    "verify": "npm run lint && npm test && npm run test:sql && npm run build",
     "clean": "turbo run clean && npx rimraf node_modules"
   },
   "overrides": {
