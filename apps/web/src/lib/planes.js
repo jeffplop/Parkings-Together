@@ -14,6 +14,10 @@ export const COMISION_PLATAFORMA = 8; // % incluido en precio mostrado, plan Fre
 /** Comisión que paga el anfitrión por cada reserva, según su plan (%). */
 export const COMISION_ANFITRION = Object.freeze({ free: 15, plus: 8, premium: 5 });
 
+/** Con cuántos días de anticipación puede reservar un conductor, según su plan. */
+const DIAS_DE_ANTICIPACION = { free: 7, pro: 30 };
+export const diasDeAnticipacion = (plan) => DIAS_DE_ANTICIPACION[plan] ?? DIAS_DE_ANTICIPACION.free;
+
 export const PLANES = {
   conductor: [
     {

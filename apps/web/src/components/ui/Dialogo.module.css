@@ -1,0 +1,50 @@
+.dialogo {
+  width: calc(100% - 32px);
+  max-width: 520px;
+  max-height: min(90dvh, 860px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 20px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  color: #e2e8f0;
+}
+.dialogo[open] { display: flex; animation: entrar 0.22s ease-out; }
+.dialogo::backdrop { background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(4px); }
+
+.contenido { display: flex; flex-direction: column; flex: 1; min-width: 0; max-height: inherit; }
+.cabecera { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+.titulo { color: #f8fafc; font-size: 1.15rem; font-weight: 800; outline: none; }
+.cerrar {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: -6px -8px -6px 0;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  color: #cbd5e1;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.cerrar:hover:not(:disabled) { background: rgba(148, 163, 184, 0.16); color: #fff; }
+.cerrar:focus-visible { outline: 3px solid #93c5fd; }
+.cerrar:disabled { opacity: 0.35; cursor: not-allowed; }
+.cuerpo { flex: 1; min-height: 0; padding: 18px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.pie { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 20px 18px; border-top: 1px solid rgba(148, 163, 184, 0.14); }
+.pie > * { flex: 1 1 160px; }
+
+/* Fotos a pantalla completa. */
+.galeria { max-width: 1100px; background: transparent; border: 0; box-shadow: none; }
+.galeria::backdrop { background: rgba(2, 6, 23, 0.94); }
+.galeria .cabecera { border: 0; padding-inline: 4px; }
+.galeria .cuerpo { padding: 0; }
+
+@media (max-width: 600px) {
+  .tarjeta { width: 100%; max-width: 100% !important; max-height: 94dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; border-inline: 0; border-bottom: 0; }
+  .tarjeta .pie { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+}
+@keyframes entrar { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .dialogo[open] { animation: none; } }

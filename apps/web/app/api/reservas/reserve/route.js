@@ -10,13 +10,20 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@parkings/supabase-db';
 import { liberarImpagas, plazasEnHorario } from '../../../../src/lib/disponibilidad';
+import { diasDeAnticipacion } from '../../../../src/lib/planes';
 import { rateLimit, clientIp } from '../../../../src/lib/rateLimit';
-import { ESTADOS_ACTIVOS, precioReserva, validarVentanaReserva } from '../../../../src/lib/reservas';
+import { ESTADOS_ACTIVOS, leerPatente, precioReserva, validarVentanaReserva } from '../../../../src/lib/reservas';
 import { errorDeRpc, logSecurityEvent, serverError } from '../../../../src/lib/security';
 import { clienteConfiable, getSesion } from '../../../../src/lib/sesion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** Tope por persona, para que una cuenta no bloquee plazas que no va a usar. */
+const MAX_SIN_CONFIRMAR = 5;
+const DIA_MS = 86_400_000;
+const CAMPOS =
+  'id, estado, fecha_inicio, fecha_fin, precio_total, spot_label, duration_hours, estacionamiento_id, created_at';
 
 const fallo = (status, error) => NextResponse.json({ success: false, error }, { status });
 
@@ -84,6 +91,8 @@ export async function POST(request) {
     const horario = leerHorario(body);
     if (!horario.ok) return fallo(400, horario.error);
     const { inicio, fin } = horario;
+    const patente = leerPatente(body.patente);
+    if (patente === undefined) return fallo(400, 'La patente no es válida.');
 
     const { data: lugar, error: errorLugar } = await db.from('estacionamientos').select('*').eq('id', parkingId).maybeSingle();
     if (errorLugar) return serverError(request, errorLugar);
@@ -92,8 +101,35 @@ export async function POST(request) {
     // Reservarse a sí mismo permitiría completar la reserva y ponerse cinco estrellas.
     if (lugar.user_id === user.id) return fallo(403, 'No puedes reservar tu propio estacionamiento.');
 
+    const { data: perfil } = await db.from('perfiles').select('plan').eq('id', user.id).maybeSingle();
+    const dias = diasDeAnticipacion(perfil?.plan);
+    if (Date.parse(inicio) > Date.now() + dias * DIA_MS) {
+      return fallo(400, `Con tu plan puedes reservar hasta con ${dias} días de anticipación.`);
+    }
+
     const bd = clienteConfiable(db);
     await liberarImpagas(bd, { estacionamiento_id: parkingId });
+
+    const { data: mias, error: errorMias } = await db
+      .from('reservas')
+      .select(CAMPOS)
+      .eq('conductor_id', user.id)
+      .eq('estado', 'pendiente')
+      .gt('fecha_fin', new Date().toISOString());
+    if (errorMias) return serverError(request, errorMias);
+    // Si se cortó la red y la persona repite el pedido, recibe la reserva que ya se creó.
+    const repetida = mias.find(
+      (r) =>
+        r.estacionamiento_id === parkingId &&
+        r.spot_label === body.spot_label &&
+        Date.parse(r.created_at) > Date.now() - 2 * 60_000 &&
+        Math.abs(Date.parse(r.fecha_inicio) - Date.parse(inicio)) < 2 * 60_000,
+    );
+    if (repetida) return NextResponse.json({ success: true, reserva: repetida });
+    if (mias.length >= MAX_SIN_CONFIRMAR) {
+      return fallo(409, `Tienes ${mias.length} reservas por confirmar. Cancela alguna o espera la respuesta del anfitrión.`);
+    }
+
     const plazas = await plazasEnHorario(bd, lugar, { inicio, fin, usuario: user.id });
     // Sin plaza pedida se asigna la primera común: las accesibles hay que elegirlas.
     const plaza = body.spot_label
@@ -116,11 +152,12 @@ export async function POST(request) {
         spot_label: plaza.etiqueta,
         duration_hours: (Date.parse(fin) - Date.parse(inicio)) / 3_600_000,
         precio_total: precioReserva(inicio, fin, lugar),
+        patente_registrada: patente,
         // Los lugares de demostración no tienen anfitrión: nadie podría confirmarlas.
         ...(!lugar.user_id && { estado: 'confirmada' }),
       })
       .eq('id', creada.id)
-      .select('id, estado, fecha_inicio, fecha_fin, precio_total, spot_label, duration_hours, estacionamiento_id, created_at')
+      .select(CAMPOS)
       .single();
 
     // Dos personas pueden pasar la revisión anterior al mismo tiempo. Con sql/017 la base

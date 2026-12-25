@@ -44,6 +44,33 @@ export async function plazasEnHorario(bd, estacionamiento, { inicio, fin, usuari
 }
 
 /**
+ * Agrega `libres` a cada estacionamiento: plazas disponibles ahora mismo, contando las que
+ * el anfitrión marcó como ocupadas y las que están reservadas. Es null si no informó
+ * cuántas tiene. Si no se pueden leer las reservas, usa solo lo que informó.
+ */
+export async function conCuposLibres(bd, lista) {
+  const reservadas = new Map();
+  try {
+    const { data } = await bd
+      .from('reservas')
+      .select('estacionamiento_id, spot_label')
+      .in('estacionamiento_id', lista.map((p) => p.id))
+      .in('estado', ESTADOS_ACTIVOS)
+      .lt('fecha_inicio', new Date(Date.now() + MINUTO).toISOString())
+      .gt('fecha_fin', new Date().toISOString());
+    for (const r of data ?? []) {
+      reservadas.set(r.estacionamiento_id, (reservadas.get(r.estacionamiento_id) ?? new Set()).add(r.spot_label));
+    }
+  } catch (err) {
+    console.error('[disponibilidad] sin reservas vigentes:', err?.message);
+  }
+  return lista.map((p) => ({
+    ...p,
+    libres: Number(p.total_spots) > 0 ? plazasDe(p, { reservadas: reservadas.get(p.id) }).filter((x) => x.estado === 'libre').length : null,
+  }));
+}
+
+/**
  * Cancela las reservas que nadie pagó a tiempo, para que no bloqueen la plaza gratis.
  * No toca las que el anfitrión ya confirmó, las gratuitas, las que se pagan en efectivo
  * ni las que tienen un pago con tarjeta en curso.

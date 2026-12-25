@@ -25,6 +25,8 @@ const nextConfig = {
   // El web consume @parkings/supabase-db desde sus route handlers de mismo origen
   // (app/api), por lo que debe transpilar el paquete del workspace.
   transpilePackages: ["@parkings/supabase-db"],
+  // Para avisar en pantalla que todavía no se cobra dinero real.
+  env: { NEXT_PUBLIC_WEBPAY_PRUEBA: process.env.TBK_ENV === 'production' ? '' : 'si' },
   // Cabeceras de seguridad. Vercel ya añade Strict-Transport-Security (HSTS).
   async headers() {
     return [

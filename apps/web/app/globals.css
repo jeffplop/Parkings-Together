@@ -11,14 +11,14 @@
   --primary: #3b82f6;
   --primary-light: #60a5fa;
   --primary-glow: rgba(59, 130, 246, 0.5);
-  --accent: #6366f1;
+  --accent: #2dd4bf;
   --success: #10b981;
   --danger: #ef4444;
   --warning: #f59e0b;
   --text-main: #f8fafc;
   --text-secondary: #e2e8f0;
   --text-dim: #94a3b8;
-  --text-muted: #64748b;
+  --text-muted: #8b9ab0;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -29,6 +29,14 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html { scroll-behavior: smooth; overscroll-behavior: none; }
+html:has(dialog[open]) { overflow: hidden; }
+
+:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
 
 body {
   background-color: var(--bg-dark);

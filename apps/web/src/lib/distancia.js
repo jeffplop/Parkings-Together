@@ -1,0 +1,16 @@
+/** Distancia en línea recta entre dos puntos, en kilómetros (fórmula de haversine). */
+export function distanciaKm(lat1, lng1, lat2, lng2) {
+  const rad = (grados) => (grados * Math.PI) / 180;
+  const a =
+    Math.sin(rad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/** Minutos a pie aproximados: 80 m por minuto, con 30 % más por no ir en línea recta. */
+export const minutosAPie = (km) => Math.max(1, Math.round((km * 1000 * 1.3) / 80));
+
+/** 0.35 → "350 m"; 2.4 → "2,4 km" */
+export function textoDistancia(km) {
+  return km < 1 ? `${Math.round(km * 100) * 10} m` : `${km.toLocaleString('es-CL', { maximumFractionDigits: 1 })} km`;
+}

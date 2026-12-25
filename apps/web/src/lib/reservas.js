@@ -99,6 +99,16 @@ export function precioReserva(inicio, fin, tarifas) {
   return minutos > 0 ? calcTotal(0, 0, minutos, tarifas) : 0;
 }
 
+/**
+ * Patente sin guiones ni espacios ("ab-cd 12" → "ABCD12"). Devuelve null si viene vacía y
+ * undefined si no parece una patente.
+ */
+export function leerPatente(texto) {
+  const limpia = String(texto ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!limpia) return null;
+  return limpia.length >= 4 && limpia.length <= 8 ? limpia : undefined;
+}
+
 /** Nombre de la plaza número `i` (desde 0): A1…A6, B1…B6, … Z6, AA1… */
 export function etiquetaPlaza(i) {
   let fila = Math.floor(i / 6);

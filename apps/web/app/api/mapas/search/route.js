@@ -1,142 +1,129 @@
 // Archivo: apps/web/app/api/mapas/search/route.js
 //
-// Route Handler de MISMO ORIGEN para estacionamientos.
-// Sustituye la dependencia en runtime del microservicio externo `ms-mapas`.
-// Al correr dentro de apps/web (lado servidor en Vercel), no requiere CORS ni
-// que exista localhost:3002 en producción: este fue el origen del bug de
-// "estacionamientos no se muestran en Vercel".
+// Estacionamientos: búsqueda pública (GET) y gestión por parte de su anfitrión
+// (POST, PATCH, DELETE).
 //
-// - Lecturas (GET): cliente anónimo. La política RLS `estacionamientos_select_all
-//   USING (true)` permite lectura pública.
-// - Escrituras (POST/PATCH/DELETE): cliente con el JWT del usuario reenviado en
-//   la cabecera Authorization, de modo que RLS evalúa auth.uid() = usuario real.
+// La búsqueda nunca entrega la dirección ni el apellido del anfitrión: son casas de
+// particulares. La dirección la ve quien reservó, en /api/reservas/manage.
+// Las escrituras usan el JWT del usuario, para que RLS compruebe que es el dueño.
 
 import { NextResponse } from 'next/server';
 import { supabase } from '@parkings/supabase-db';
+import { regionDe } from '../../../../src/lib/comunas-chile';
+import { conCuposLibres } from '../../../../src/lib/disponibilidad';
+import { distanciaKm } from '../../../../src/lib/distancia';
 import { leerEstacionamiento } from '../../../../src/lib/estacionamientos';
+import { nombreCorto } from '../../../../src/lib/formato';
 import { serverError, logSecurityEvent } from '../../../../src/lib/security';
-import { getSesion } from '../../../../src/lib/sesion';
+import { clienteConfiable, getSesion } from '../../../../src/lib/sesion';
 
-// Forzamos runtime Node (no Edge) para máxima compatibilidad con supabase-js.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const fallo = (status, error, extra) => NextResponse.json({ success: false, error, ...extra }, { status });
+const RADIO_MAXIMO_KM = 100;
+/** La lista cambia poco: la CDN la guarda 20 s y la renueva sin hacer esperar a nadie. */
+const CACHE_PUBLICA = 'public, max-age=0, s-maxage=20, stale-while-revalidate=300';
 
-// Distancia Haversine en km.
-function distanciaKm(lat1, lng1, lat2, lng2) {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+const fallo = (status, error, extra) => NextResponse.json({ success: false, error, ...extra }, { status });
+const exito = (data, cache) => NextResponse.json({ success: true, data }, { headers: { 'Cache-Control': cache } });
+
+/**
+ * Corrección DEF-01: si la base no responde (el plan gratuito de Supabase la duerme), la
+ * búsqueda contesta 200 con una lista vacía y la marca `degraded`, y la pantalla ofrece
+ * reintentar. El error real queda en el registro del servidor.
+ */
+function lecturaDegradada(err) {
+  console.error('[api:mapas/search] lectura degradada:', err?.message || err);
+  return NextResponse.json({ success: true, degraded: true, data: [] }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-// Respuesta de LECTURA degradada (corrección DEF-01 — "manejo seguro de errores").
-// Ante una caída transitoria de la base de datos (p. ej. el proyecto Supabase del
-// plan gratuito en cold-start), las rutas de lectura devuelven HTTP 200 con una
-// lista vacía y la marca `degraded`, en lugar de un HTTP 500. Así el mapa y la
-// búsqueda nunca se rompen de cara al usuario; el error real se registra en el
-// servidor para su auditoría y jamás se expone el detalle interno al cliente.
-function lecturaDegradada(err) {
-  try { console.error('[api:mapas/search] lectura degradada:', err?.message || err); } catch { /* el log jamás rompe la respuesta */ }
-  return NextResponse.json({ success: true, degraded: true, data: [] }, { status: 200 });
+/** Lo que puede ver cualquiera de un estacionamiento. */
+function publico(fila) {
+  const p = { ...fila };
+  delete p.direccion;
+  if (p.user_id) p.arrendador = nombreCorto(p.arrendador);
+  return p;
+}
+
+/** Número de la URL, o null si no viene o no es un número. */
+function numero(params, nombre) {
+  const valor = params.get(nombre);
+  const n = Number(valor);
+  return valor === null || valor.trim() === '' || !Number.isFinite(n) ? null : n;
+}
+
+async function porId(request, id) {
+  const { data, error } = await supabase.from('estacionamientos').select('*').eq('id', Number(id) || 0).maybeSingle();
+  if (error) return serverError(request, error, { data: null });
+  if (!data) return fallo(404, 'Estacionamiento no encontrado.', { data: null });
+  if (data.activo === false) return fallo(404, 'Este estacionamiento ya no está publicado.', { data: null });
+  const [conCupos] = await conCuposLibres(clienteConfiable(supabase), [data]);
+  return exito(publico(conCupos), CACHE_PUBLICA);
+}
+
+/** Todos los de un anfitrión. Los desactivados y la dirección, solo si es quien pregunta. */
+async function deAnfitrion(request, userId) {
+  const sesion = await getSesion(request);
+  const esSuyo = sesion?.user.id === userId;
+  let consulta = (esSuyo ? sesion.db : supabase).from('estacionamientos').select('*').eq('user_id', userId);
+  if (!esSuyo) consulta = consulta.eq('activo', true);
+  const { data, error } = await consulta;
+  if (error) return lecturaDegradada(error);
+  return exito(esSuyo ? data : data.map(publico), 'private, no-store');
 }
 
 export async function GET(request) {
   try {
-    const { searchParams } = new URL(request.url);
+    const params = new URL(request.url).searchParams;
+    if (params.get('id')) return await porId(request, params.get('id'));
+    if (params.get('userId')) return await deAnfitrion(request, params.get('userId'));
 
-    // Detalle de un estacionamiento puntual por id (para la página de perfil).
-    const id = searchParams.get('id');
-    if (id) {
-      const { data, error } = await supabase.from('estacionamientos').select('*').eq('id', Number(id) || 0).maybeSingle();
-      if (error) return serverError(request, error, { data: null });
-      if (!data) return fallo(404, 'Estacionamiento no encontrado.', { data: null });
-      return NextResponse.json({ success: true, data }, { status: 200 });
-    }
+    const [lat, lng, radio] = [numero(params, 'lat'), numero(params, 'lng'), numero(params, 'radius')];
+    const cerca = lat !== null && lng !== null && radio > 0;
+    const km = Math.min(radio, RADIO_MAXIMO_KM);
+    const texto = params.get('q')?.trim() || null;
+    const comuna = params.get('comuna') || null;
+    const region = params.get('region') || null;
+    const [precioMin, precioMax] = [numero(params, 'precioMin'), numero(params, 'precioMax')];
+    const soloPmr = params.get('pmr') === 'true';
 
-    const userId = searchParams.get('userId');
-    const lat = parseFloat(searchParams.get('lat'));
-    const lng = parseFloat(searchParams.get('lng'));
-    const radius = parseFloat(searchParams.get('radius'));
-
-    const q = searchParams.get('q') || null;
-    const comuna = searchParams.get('comuna') || null;
-    const pmr = searchParams.get('pmr');
-    const disponible = searchParams.get('disponible');
-    const precioMin = parseFloat(searchParams.get('precioMin'));
-    const precioMax = parseFloat(searchParams.get('precioMax'));
-
-    const hasGeo = !Number.isNaN(lat) && !Number.isNaN(lng) && !Number.isNaN(radius) && radius > 0 && radius < 9999;
-
-    if (hasGeo && !userId) {
-      // Use PostGIS spatial RPC — O(log n) via GIST index
-      const { data, error } = await supabase.rpc('buscar_estacionamientos_radio', {
+    let consulta;
+    if (cerca) {
+      consulta = supabase.rpc('buscar_estacionamientos_radio', {
         p_lat: lat,
         p_lng: lng,
-        p_radio_km: radius,
-        p_q: q,
+        p_radio_km: km,
+        p_q: texto,
         p_comuna: comuna,
-        p_pmr: pmr === 'true' ? true : null,
-        p_precio_max: !Number.isNaN(precioMax) ? Math.round(precioMax) : null,
-        p_disponible: disponible === 'true' ? true : null,
+        p_pmr: soloPmr || null,
+        p_precio_max: precioMax === null ? null : Math.round(precioMax),
+        p_disponible: null, // se filtra más abajo, contando también las reservas
       });
+    } else {
+      consulta = supabase.from('estacionamientos').select('*').eq('activo', true);
+      if (texto) consulta = consulta.ilike('nombre', `%${texto.replace(/[\\%_]/g, '\\$&')}%`);
+      if (comuna) consulta = consulta.ilike('comuna', comuna);
+      if (soloPmr) consulta = consulta.eq('es_pmr', true);
+      if (precioMin !== null) consulta = consulta.gte('precio_hora', precioMin);
+      if (precioMax !== null) consulta = consulta.lte('precio_hora', precioMax);
+    }
+    const { data, error } = await consulta;
+    if (error) return lecturaDegradada(error);
 
-      if (error) {
-        return lecturaDegradada(error);
-      }
+    let lista = data ?? [];
+    if (cerca) {
       // El radio se vuelve a aplicar aquí: hasta sql/017 la RPC compara grados con metros
       // y devuelve todo el país. precioMin no existe como parámetro de la RPC.
-      const filtered = (data || [])
-        .map((p) => ({ p, km: distanciaKm(lat, lng, Number(p.lat), Number(p.lng)) }))
-        .filter(({ p, km }) => km <= radius && (Number.isNaN(precioMin) || p.precio_hora == null || p.precio_hora >= precioMin))
-        .sort((a, b) => a.km - b.km)
-        .map(({ p }) => p);
-      return NextResponse.json({ success: true, data: filtered }, {
-        status: 200,
-        headers: { 'Cache-Control': 'public, max-age=20, stale-while-revalidate=60' },
-      });
+      lista = lista
+        .map((p) => ({ ...p, km: distanciaKm(lat, lng, Number(p.lat), Number(p.lng)) }))
+        .filter((p) => p.km <= km && (precioMin === null || p.precio_hora === null || p.precio_hora >= precioMin))
+        .sort((a, b) => a.km - b.km);
     }
+    if (region) lista = lista.filter((p) => regionDe(p)?.id === region);
+    lista = await conCuposLibres(clienteConfiable(supabase), lista);
+    if (params.get('disponible') === 'true') lista = lista.filter((p) => p.libres !== 0);
 
-    // Fallback: non-spatial query (userId filter, or no geo params = fetch all)
-    let query = supabase.from('estacionamientos').select('*');
-    if (userId) query = query.eq('user_id', userId);
-    else        query = query.eq('activo', true); // hide inactive spots from public search
-    if (q) {
-      const escaped = q.replace(/%/g, '\\%').replace(/_/g, '\\_');
-      query = query.ilike('nombre', `%${escaped}%`);
-    }
-    if (comuna) query = query.ilike('comuna', comuna);
-    if (pmr === 'true') query = query.eq('es_pmr', true);
-    if (!Number.isNaN(precioMin)) query = query.gte('precio_hora', precioMin);
-    if (!Number.isNaN(precioMax)) query = query.lte('precio_hora', precioMax);
-
-    const { data, error } = await query;
-    if (error) {
-      return lecturaDegradada(error);
-    }
-
-    let result = data || [];
-
-    if (disponible === 'true') {
-      result = result.filter(
-        (p) => p.total_spots == null || Number(p.occupied_spots ?? 0) < Number(p.total_spots)
-      );
-    }
-
-    // In-memory geo filter only for fallback path (e.g. userId + geo)
-    if (hasGeo) {
-      result = result.filter(
-        (p) => distanciaKm(lat, lng, Number(p.lat), Number(p.lng)) <= radius
-      );
-    }
-
-    return NextResponse.json({ success: true, data: result }, { status: 200 });
+    return exito(lista.map(publico), CACHE_PUBLICA);
   } catch (err) {
     return lecturaDegradada(err);
   }
@@ -184,7 +171,7 @@ export async function POST(request) {
         precio_hora: 1500,
         allowed_vehicle_types: ['car'],
         ...datos,
-        arrendador: perfil?.nombre || 'Anfitrión',
+        arrendador: nombreCorto(perfil?.nombre || 'Anfitrión'),
         occupied_spots: 0,
         // Las plazas nuevas parten sin reseñas: el rating sale solo de las reservas.
         rating: 0,
