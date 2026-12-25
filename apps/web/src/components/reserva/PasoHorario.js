@@ -1,3 +1,4 @@
+import { useAhora } from '../../hooks/useAhora';
 import { calcBreakdown } from '../../lib/pricing';
 import { duracion, fechaHora, hora, paraCampoFecha, pesos } from '../../lib/formato';
 import Aviso from '../ui/Aviso';
@@ -30,10 +31,11 @@ function proximoCuarto() {
 
 export default function PasoHorario({ lugar, horario, onCambio, dias, precio, error, onSeguir }) {
   const { cuando, llegada, minutos } = horario;
+  const ahora = useAhora();
   const salto = saltoDe(lugar);
   const cambiar = (cambios) => onCambio({ ...horario, ...cambios });
   const ajustar = (delta) => cambiar({ minutos: Math.min(MAXIMO, Math.max(salto, minutos + delta)) });
-  const inicio = cuando === 'ahora' ? Date.now() : Date.parse(llegada);
+  const inicio = cuando === 'ahora' ? ahora : Date.parse(llegada);
   const salida = Number.isNaN(inicio) ? null : new Date(inicio + minutos * 60_000);
   const lineas = calcBreakdown(0, 0, minutos, lugar);
 
@@ -59,8 +61,8 @@ export default function PasoHorario({ lugar, horario, onCambio, dias, precio, er
               type="datetime-local"
               className={ui.campo}
               value={llegada}
-              min={paraCampoFecha(Date.now())}
-              max={paraCampoFecha(Date.now() + dias * 86_400_000)}
+              min={paraCampoFecha(ahora)}
+              max={paraCampoFecha(ahora + dias * 86_400_000)}
               onChange={(e) => cambiar({ llegada: e.target.value })}
               required
             />
@@ -86,7 +88,7 @@ export default function PasoHorario({ lugar, horario, onCambio, dias, precio, er
           </button>
           <output aria-live="polite">
             <strong>{duracion(minutos)}</strong>
-            {salida && <span>Sales {salida.toDateString() === new Date().toDateString() ? `a las ${hora(salida)}` : fechaHora(salida)}</span>}
+            {salida && <span>Sales {salida.toDateString() === new Date(ahora).toDateString() ? `a las ${hora(salida)}` : fechaHora(salida)}</span>}
           </output>
           <button type="button" onClick={() => ajustar(salto)} disabled={minutos >= MAXIMO} aria-label={`Agregar ${duracion(salto)}`}>
             <i className="fa-solid fa-plus" aria-hidden="true"></i>

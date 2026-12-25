@@ -27,10 +27,13 @@ export default function PasoPlaza({ lugar, ventanaDe, plaza, onElegir, error, oc
     if (res.success) {
       setPlazas(res.plazas);
       setFallo(null);
+      // Propone la primera libre; las accesibles solo se eligen a propósito.
+      const propuesta = res.plazas.find((p) => p.estado === 'libre' && !p.pmr);
+      if (propuesta) onElegir((actual) => actual ?? propuesta.etiqueta);
     } else {
       setFallo(mensajeDeError(res, 'No pudimos consultar las plazas libres.'));
     }
-  }, [lugar.id]);
+  }, [lugar.id, onElegir]);
 
   useEffect(() => {
     cargar();

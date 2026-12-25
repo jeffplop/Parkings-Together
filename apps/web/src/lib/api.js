@@ -28,12 +28,14 @@ async function cabeceras() {
 /**
  * Hace la petición con un límite de tiempo que incluye leer la sesión.
  * Si falla, conserva lo que respondió el servidor y agrega el código en `status`.
+ *
+ * Las lecturas públicas van sin la sesión: con ella, la CDN no puede reutilizar respuestas.
  */
-async function pedir(url, { method = 'GET', body, limite = method === 'GET' ? LECTURA_MS : ESCRITURA_MS } = {}) {
+async function pedir(url, { method = 'GET', body, publica = false, limite = method === 'GET' ? LECTURA_MS : ESCRITURA_MS } = {}) {
   const control = new AbortController();
   const reloj = setTimeout(() => control.abort(), limite);
   try {
-    const headers = await cabeceras();
+    const headers = publica ? {} : await cabeceras();
     control.signal.throwIfAborted();
     const respuesta = await fetch(url, {
       method,
@@ -76,6 +78,8 @@ function consulta(parametros) {
   return `?${new URLSearchParams(llenos)}`;
 }
 
+const PUBLICA = { publica: true };
+
 const MAPAS = '/api/mapas/search';
 const GEOCODIFICAR = '/api/mapas/geocodificar';
 const RETENCIONES = '/api/mapas/locks';
@@ -93,12 +97,13 @@ const gestionar = (action, reserva_id, datos) =>
 export const api = {
   mapas: {
     getMisEstacionamientos: (userId) => pedir(`${MAPAS}?userId=${userId}`),
-    /** Filtros combinables: q, comuna, pmr, disponible, precioMin, precioMax, lat, lng, radius. */
-    buscar: (filtros = {}) => pedir(`${MAPAS}${consulta(filtros)}`),
+    /** Filtros combinables: q, region, comuna, pmr, disponible, precioMin, precioMax, lat, lng, radius. */
+    buscar: (filtros = {}) => pedir(`${MAPAS}${consulta(filtros)}`, PUBLICA),
     /** Lugares de Chile que coinciden con un texto. Consultar solo al enviar el formulario. */
-    buscarDireccion: (q) => pedir(`${GEOCODIFICAR}${consulta({ q })}`, { limite: ESCRITURA_MS }),
-    direccionDe: (lat, lng) => pedir(`${GEOCODIFICAR}${consulta({ lat, lng })}`, { limite: ESCRITURA_MS }),
-    porId: (id) => pedir(`${MAPAS}${consulta({ id })}`),
+    buscarDireccion: (q) => pedir(`${GEOCODIFICAR}${consulta({ q })}`, { ...PUBLICA, limite: ESCRITURA_MS }),
+    direccionDe: (lat, lng) => pedir(`${GEOCODIFICAR}${consulta({ lat, lng })}`, { ...PUBLICA, limite: ESCRITURA_MS }),
+    porId: (id) => pedir(`${MAPAS}${consulta({ id })}`, PUBLICA),
+    resenas: (estacionamiento_id) => pedir(`/api/resenas${consulta({ estacionamiento_id })}`, PUBLICA),
     crearEstacionamiento: (datos) => pedir(MAPAS, { method: 'POST', body: datos }),
     eliminarEstacionamientos: (ids) => pedir(MAPAS, { method: 'DELETE', body: { ids } }),
     actualizarOcupacion: (id, occupied_spots) => pedir(MAPAS, { method: 'PATCH', body: { id, occupied_spots } }),

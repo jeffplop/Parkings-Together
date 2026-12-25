@@ -1,78 +1,66 @@
 // Archivo: apps/web/app/api/favoritos/route.js
 //
-// Favoritos del conductor (mismo origen, runtime Node). RLS acota por auth.uid().
-//  - GET                      → favoritos del usuario (con datos del estacionamiento)
-//  - POST   { estacionamiento_id }   → añadir
-//  - DELETE { estacionamiento_id }   → quitar
+// Favoritos de quien tiene la sesión iniciada. RLS limita todo a sus propias filas.
+//  - GET                              con los datos de cada estacionamiento
+//  - POST   { estacionamiento_id }    agrega (repetirlo no da error)
+//  - DELETE { estacionamiento_id }    quita
 
 import { NextResponse } from 'next/server';
-import { getSupabaseWithToken } from '@parkings/supabase-db';
 import { serverError } from '../../../src/lib/security';
+import { getSesion } from '../../../src/lib/sesion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function getToken(request) {
-  const header = request.headers.get('authorization') || '';
-  return header.startsWith('Bearer ') ? header.slice(7) : null;
+const CAMPOS =
+  'id, created_at, estacionamiento_id, estacionamiento:estacionamientos(id, nombre, comuna, precio_hora, price_per_minute, price_per_day, es_pmr, rating, reviews_count, activo, lat, lng)';
+
+const fallo = (status, error) => NextResponse.json({ success: false, error, data: [] }, { status });
+
+/** Ejecuta `accion` con la sesión y, si hace falta, el estacionamiento que viene en el cuerpo. */
+async function conSesion(request, accion, conCuerpo = true) {
+  try {
+    const sesion = await getSesion(request);
+    if (!sesion) return fallo(401, 'Inicia sesión para usar tus favoritos.');
+    if (!conCuerpo) return await accion(sesion);
+    const cuerpo = await request.json().catch(() => null);
+    const id = Number(cuerpo?.estacionamiento_id);
+    if (!Number.isInteger(id) || id <= 0) return fallo(400, 'Falta el estacionamiento.');
+    return await accion(sesion, id);
+  } catch (err) {
+    return serverError(request, err, { data: [] });
+  }
 }
 
 export async function GET(request) {
-  const token = getToken(request);
-  if (!token) return NextResponse.json({ success: false, error: 'No autenticado.', data: [] }, { status: 401 });
-
-  const db = getSupabaseWithToken(token);
-  const { data, error } = await db
-    .from('favoritos')
-    .select('id, created_at, estacionamiento:estacionamientos(id, nombre, comuna, precio_hora, es_pmr, rating, lat, lng)')
-    .order('created_at', { ascending: false });
-
-  if (error) return serverError(request, error, { data: [] });
-  return NextResponse.json({ success: true, data: data || [] }, { status: 200 });
+  return conSesion(
+    request,
+    async ({ db }) => {
+      const { data, error } = await db.from('favoritos').select(CAMPOS).order('created_at', { ascending: false });
+      if (error) return serverError(request, error, { data: [] });
+      return NextResponse.json({ success: true, data });
+    },
+    false,
+  );
 }
 
 export async function POST(request) {
-  const token = getToken(request);
-  if (!token) return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
-
-  const { estacionamiento_id } = await request.json();
-  if (!estacionamiento_id) {
-    return NextResponse.json({ success: false, error: 'Falta estacionamiento_id.' }, { status: 400 });
-  }
-
-  const db = getSupabaseWithToken(token);
-  const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ success: false, error: 'Sesión inválida.' }, { status: 401 });
-
-  // upsert idempotente respetando la restricción UNIQUE (user_id, estacionamiento_id).
-  const { data, error } = await db
-    .from('favoritos')
-    .upsert({ user_id: user.id, estacionamiento_id }, { onConflict: 'user_id,estacionamiento_id' })
-    .select()
-    .single();
-
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
-  return NextResponse.json({ success: true, data }, { status: 201 });
+  return conSesion(request, async ({ db, user }, estacionamiento_id) => {
+    const { data, error } = await db
+      .from('favoritos')
+      .upsert({ user_id: user.id, estacionamiento_id }, { onConflict: 'user_id,estacionamiento_id' })
+      .select()
+      .single();
+    if (error?.code === '23503') return fallo(404, 'Ese estacionamiento ya no existe.');
+    if (error) return serverError(request, error, { data: [] });
+    return NextResponse.json({ success: true, data }, { status: 201 });
+  });
 }
 
 export async function DELETE(request) {
-  try {
-    const token = getToken(request);
-    if (!token) return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
-
-    const { estacionamiento_id } = await request.json();
-    if (!estacionamiento_id) {
-      return NextResponse.json({ success: false, error: 'Falta estacionamiento_id.' }, { status: 400 });
-    }
-
-    const db = getSupabaseWithToken(token);
-    const { data: { user } } = await db.auth.getUser();
-    if (!user) return NextResponse.json({ success: false, error: 'Sesión inválida.' }, { status: 401 });
-
+  return conSesion(request, async ({ db, user }, estacionamiento_id) => {
     const { error } = await db.from('favoritos').delete().eq('estacionamiento_id', estacionamiento_id).eq('user_id', user.id);
-    if (error) return NextResponse.json({ success: false, error: 'No se pudo eliminar.' }, { status: 400 });
-    return NextResponse.json({ success: true }, { status: 200 });
-  } catch {
-    return NextResponse.json({ success: false, error: 'Error interno.' }, { status: 500 });
-  }
+    if (error) return serverError(request, error, { data: [] });
+    return NextResponse.json({ success: true });
+  });
 }

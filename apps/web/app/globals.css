@@ -31,6 +31,10 @@
 html { scroll-behavior: smooth; overscroll-behavior: none; }
 html:has(dialog[open]) { overflow: hidden; }
 
+/* Páginas que ocupan justo la pantalla y se desplazan por dentro (mapa, mensajes). */
+body:has(> .pantalla-completa) { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+.pantalla-completa { flex: 1; min-height: 0; }
+
 :focus-visible { outline: 2px solid var(--primary-light); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {

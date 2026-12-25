@@ -11,7 +11,7 @@ import PasoHorario, { horarioInicial } from './PasoHorario';
 import PasoPlaza from './PasoPlaza';
 import PasoPago from './PasoPago';
 import Resultado from './Resultado';
-import { guardarBorrador, tomarBorrador } from './borrador';
+import { borrarBorrador, guardarBorrador, leerBorrador } from './borrador';
 import s from './reserva.module.css';
 
 const PASOS = [
@@ -35,7 +35,7 @@ function ventanaDe({ cuando, llegada, minutos }) {
  */
 export default function ReservarPlaza({ lugar, onCerrar, onReservada }) {
   const router = useRouter();
-  const [borrador] = useState(() => tomarBorrador(lugar.id));
+  const [borrador] = useState(() => leerBorrador(lugar.id));
   const [paso, setPaso] = useState(borrador ? 'plaza' : 'horario');
   const [horario, setHorario] = useState(() => borrador?.horario ?? horarioInicial(lugar));
   const [plaza, setPlaza] = useState(borrador?.plaza ?? null);
@@ -49,8 +49,10 @@ export default function ReservarPlaza({ lugar, onCerrar, onReservada }) {
   const precio = ventana ? precioReserva(ventana.inicio, ventana.fin, lugar) : 0;
 
   useEffect(() => {
-    api.premium.estado().then((res) => {
-      if (res.success) setDias(diasDeAnticipacion(res.data?.plan));
+    borrarBorrador();
+    supabase.auth.getSession().then(async ({ data }) => {
+      const res = data.session && (await api.premium.estado());
+      if (res?.success) setDias(diasDeAnticipacion(res.data?.plan));
     });
   }, []);
 
