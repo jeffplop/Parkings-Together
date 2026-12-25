@@ -32,7 +32,8 @@ orígenes permitidos se definen en un solo archivo: `apps/web/src/lib/csp.mjs`.
 Cuando una página recibe dos políticas, el navegador exige cumplir ambas: la más estricta manda.
 
 Con esto `middleware.js` vuelve a existir, pero **no protege rutas ni autoriza a nadie**; lo
-decidido en el ADR 0001 sigue vigente.
+decidido en el ADR 0001 sigue vigente. Next 16 prefiere que ese archivo se llame `proxy.js` y lo
+recuerda en cada build; el nombre anterior sigue funcionando.
 
 ## Consecuencias
 

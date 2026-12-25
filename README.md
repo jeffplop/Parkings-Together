@@ -38,7 +38,7 @@ npm run dev -w web                             # http://localhost:3000
 | `packages/supabase-db` | El cliente de Supabase que comparten las aplicaciones |
 | [`docs`](docs) | Decisiones y guías. El índice está más abajo |
 | `apps/ms-mapas`, `apps/ms-reservas`, `apps/auth` | Microservicios de demostración, hechos para un ramo. La web no los usa y no están publicados |
-| `ENTREGA_PARCIAL3`, `INFORME_*.md` | Entregas académicas. Describen el proyecto en su momento |
+| `ENTREGA_PARCIAL3`, `INFORME_*.md`, `repositorios.txt` | Entregas académicas. Describen el proyecto en su momento |
 
 ## Comandos
 
@@ -65,7 +65,7 @@ GitHub Actions corre lo mismo en cada pull request. Un merge a `master` publica 
 | Las reglas de reservas y pagos | [`docs/RESERVAS-PRO.md`](docs/RESERVAS-PRO.md) y [`docs/PAGOS.md`](docs/PAGOS.md) |
 | La seguridad y cómo avisar de una falla | [`SECURITY.md`](SECURITY.md) |
 | Por qué se decidió algo | [`docs/adr`](docs/adr) |
-| La API | [`docs/api/openapi.yaml`](docs/api/openapi.yaml), o `/api-docs` en el sitio |
+| La API | `/api-docs` en el sitio, o [`apps/web/public/openapi.yaml`](apps/web/public/openapi.yaml) |
 | Qué cambió | [`CHANGELOG.md`](CHANGELOG.md) |
 
 Los demás archivos de `docs` son historia del proyecto y lo dicen al comienzo.
