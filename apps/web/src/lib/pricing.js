@@ -6,7 +6,7 @@
 //    arriba en los estacionamientos.
 //  · Quedarse menos nunca cuesta más que el bloque completo: 23 horas no pasan de un día.
 
-import { duracion, pesos } from './formato';
+import { duracion, pesos } from './formato.js';
 
 /** De mayor a menor: minutos que dura el bloque, campo con su tarifa, singular y plural. */
 const BLOQUES = [
@@ -16,13 +16,15 @@ const BLOQUES = [
 ];
 
 const sumar = (lineas) => lineas.reduce((total, l) => total + l.sub, 0);
+/** 50 × 0,29 da 14,499999999999998 en JavaScript: sin el margen, no subiría a 15. */
+const redondear = (monto) => Math.round(monto + 1e-6);
 
 function desglosar(minutos, [[largo, precio, uno, varios], ...menores]) {
   const enteros = Math.floor(minutos / largo);
   const resto = minutos % largo;
-  const lineas = enteros ? [{ label: `${enteros} ${enteros === 1 ? uno : varios}`, rate: `a ${pesos(precio)}`, sub: Math.round(enteros * precio) }] : [];
+  const lineas = enteros ? [{ label: `${enteros} ${enteros === 1 ? uno : varios}`, rate: `a ${pesos(precio)}`, sub: redondear(enteros * precio) }] : [];
   if (resto === 0) return lineas;
-  if (menores.length === 0) return [...lineas, { label: duracion(resto), rate: 'en proporción', sub: Math.round((resto / largo) * precio) }];
+  if (menores.length === 0) return [...lineas, { label: duracion(resto), rate: 'en proporción', sub: redondear((resto * precio) / largo) }];
   const detalle = desglosar(resto, menores);
   return [...lineas, ...(sumar(detalle) > precio ? [{ label: duracion(resto), rate: `tope de 1 ${uno}`, sub: precio }] : detalle)];
 }

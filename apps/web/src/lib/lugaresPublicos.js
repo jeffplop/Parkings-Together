@@ -1,5 +1,5 @@
 // Lo que cualquiera puede ver de un estacionamiento. Solo para el servidor: lee con el
-// cliente confiable (sql/018 oculta la ubicación a los demás) y entrega filas `publico`.
+// cliente confiable (sql/017 oculta la ubicación a los demás) y entrega filas `publico`.
 
 import { supabase } from '@parkings/supabase-db';
 import { conCuposLibres } from './disponibilidad';

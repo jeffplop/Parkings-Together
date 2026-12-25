@@ -18,6 +18,10 @@
 // Formulario de pago de Webpay Plus (integración y producción).
 const TRANSBANK = ['https://webpay3gint.transbank.cl', 'https://webpay3g.transbank.cl'];
 
+// Mapa (src/lib/mapTiles.js) y fotos de los estacionamientos de ejemplo (sql/011).
+const MAPA = 'https://server.arcgisonline.com';
+const FOTOS_DE_EJEMPLO = 'https://images.unsplash.com';
+
 // Ubicación aproximada por IP. Las direcciones las consulta el servidor, no el navegador.
 const GEO = ['https://get.geojs.io', 'https://ipwho.is'];
 
@@ -47,7 +51,7 @@ export const scripts = {
 
 const origen = (url) => {
   try {
-    return new URL(url).origin;
+    return new URL(url.replace('{s}', '*')).origin; // {s}: subdominio de las teselas del mapa
   } catch {
     return null;
   }
@@ -68,6 +72,7 @@ const origenesSupabase = (url) => {
  * @param {boolean}  [o.https]          true si el sitio se sirve por HTTPS.
  * @param {string}   [o.supabaseUrl]
  * @param {string[]} [o.microservicios] URLs opcionales de los microservicios.
+ * @param {string}   [o.teselas]        Dirección del mapa, si no es la de siempre.
  * @param {boolean}  [o.analitica]      true si GA4 está configurado.
  */
 export function construirCsp({
@@ -76,19 +81,30 @@ export function construirCsp({
   https = false,
   supabaseUrl,
   microservicios = [],
+  teselas,
   analitica = false,
 }) {
+  const supabase = origenesSupabase(supabaseUrl);
   const directivas = {
     'default-src': ["'self'"],
     'script-src': scriptSrc,
     // Leaflet y los atributos `style` de React necesitan estilos en línea.
     'style-src': ["'self'", "'unsafe-inline'"],
     'font-src': ["'self'", 'data:'],
-    // Fotos de los usuarios, teselas del mapa y vistas previas antes de subir.
-    'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+    // Las fotos se suben a Supabase. Si se aceptara cualquier dirección, alguien podría poner
+    // como foto una imagen suya para saber quién mira sus reseñas. `blob:` es la vista previa.
+    'img-src': [
+      "'self'",
+      'data:',
+      'blob:',
+      ...supabase.slice(0, 1),
+      origen(teselas) ?? MAPA,
+      FOTOS_DE_EJEMPLO,
+      ...(analitica ? GA_ENVIO : []),
+    ],
     'connect-src': [
       "'self'",
-      ...origenesSupabase(supabaseUrl),
+      ...supabase,
       ...microservicios.map(origen).filter(Boolean),
       ...GEO,
       ...(analitica ? GA_ENVIO : []),

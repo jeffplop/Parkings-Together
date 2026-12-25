@@ -4,7 +4,8 @@
 // (POST, PATCH, DELETE).
 //
 // Qué se publica de cada uno lo decide src/lib/lugaresPublicos.js.
-// Las escrituras usan el JWT del usuario, para que RLS compruebe que es el dueño.
+// Una persona no puede escribir esta tabla por su cuenta (sql/017): lo hace el servidor, y
+// cada escritura se limita a las filas de quien tiene la sesión.
 
 import { NextResponse } from 'next/server';
 import { supabase } from '@parkings/supabase-db';
@@ -121,13 +122,7 @@ async function exigirSesion(request) {
   return sesion;
 }
 
-/** Fila completa, para devolvérsela a su anfitrión después de una escritura. */
-const filaCompleta = (db, id) => clienteConfiable(db).from('estacionamientos').select('*').eq('id', id).maybeSingle();
-
-/**
- * Respuesta de una escritura. RLS no da error si el estacionamiento es de otra persona:
- * simplemente no actualiza ninguna fila.
- */
+/** Respuesta de una escritura. Si el estacionamiento es de otra persona, no hay fila. */
 function respuesta(request, { data, error }, extra) {
   if (error?.code === '23514') return fallo(400, 'Hay más plazas ocupadas que plazas en total.');
   if (error) return serverError(request, error);
@@ -164,7 +159,7 @@ export async function POST(request) {
     const limite = await sobreElLimite(db, user.id, perfil?.plan);
     if (limite) return limite;
 
-    const { data: creado, error } = await db
+    const { data, error } = await clienteConfiable(db)
       .from('estacionamientos')
       .insert({
         total_spots: 1,
@@ -178,13 +173,12 @@ export async function POST(request) {
         reviews_count: 0,
         user_id: user.id,
       })
-      .select('id')
+      .select('*')
       .single();
     if (error) return serverError(request, error);
     // Quien publica pasa a ser anfitrión: su panel y sus planes son los de anfitrión.
     if (perfil && perfil.rol !== 'arrendador') await db.from('perfiles').update({ rol: 'arrendador' }).eq('id', user.id);
-    const { data } = await filaCompleta(db, creado.id);
-    return NextResponse.json({ success: true, data: data ?? creado }, { status: 201 });
+    return NextResponse.json({ success: true, data }, { status: 201 });
   } catch (err) {
     return serverError(request, err);
   }
@@ -200,10 +194,8 @@ export async function PATCH(request) {
     const id = Number(body.id);
     if (!Number.isInteger(id) || id <= 0) return fallo(400, 'Se requiere id.');
 
-    const guardar = async (cambios) => {
-      const cambio = await db.from('estacionamientos').update(cambios).eq('id', id).eq('user_id', user.id).select('id').maybeSingle();
-      return cambio.data ? filaCompleta(db, id) : cambio;
-    };
+    const guardar = (cambios) =>
+      clienteConfiable(db).from('estacionamientos').update(cambios).eq('id', id).eq('user_id', user.id).select('*').maybeSingle();
 
     if (body.action === 'toggleActivo') {
       const { data: actual } = await db.from('estacionamientos').select('activo').eq('id', id).maybeSingle();
@@ -257,12 +249,13 @@ export async function DELETE(request) {
     const softDelete = ids.filter((id) => conReservas.has(id));
     const hardDelete = ids.filter((id) => !conReservas.has(id));
 
+    const bd = clienteConfiable(db);
     if (softDelete.length > 0) {
-      const { error: e } = await db.from('estacionamientos').update({ activo: false }).in('id', softDelete);
+      const { error: e } = await bd.from('estacionamientos').update({ activo: false }).in('id', softDelete);
       if (e) return serverError(request, e);
     }
     if (hardDelete.length > 0) {
-      const { error: e } = await db.from('estacionamientos').delete().in('id', hardDelete);
+      const { error: e } = await bd.from('estacionamientos').delete().in('id', hardDelete);
       if (e) return serverError(request, e);
     }
 

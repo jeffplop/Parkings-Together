@@ -15,6 +15,7 @@ const cspBase = construirCsp({
     process.env.NEXT_PUBLIC_MS_MAPAS_URL,
     process.env.NEXT_PUBLIC_MS_RESERVAS_URL,
   ],
+  teselas: process.env.NEXT_PUBLIC_MAP_TILES_URL,
   analitica,
 });
 

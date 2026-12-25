@@ -15,7 +15,7 @@ export const MONTO_MAXIMO = 10_000_000; // tope de seguridad (CLP)
 const WEBPAY_VENCE_MS = 15 * 60_000;
 
 const COLUMNAS_PAGO = 'id, reserva_id, amount, status, provider, transaction_id, metadata, created_at';
-const DUPLICADO = '23505'; // ya hay un pago completado para esa reserva (sql/015)
+const DUPLICADO = '23505'; // ya hay un pago completado para esa reserva (sql/017)
 
 const rechazo = (status, error, motivo) => ({ ok: false, status, error, motivo });
 

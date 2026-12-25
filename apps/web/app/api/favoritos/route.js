@@ -46,14 +46,12 @@ export async function GET(request) {
 
 export async function POST(request) {
   return conSesion(request, async ({ db, user }, estacionamiento_id) => {
-    const { data, error } = await db
+    const { error } = await db
       .from('favoritos')
-      .upsert({ user_id: user.id, estacionamiento_id }, { onConflict: 'user_id,estacionamiento_id' })
-      .select()
-      .single();
+      .upsert({ user_id: user.id, estacionamiento_id }, { onConflict: 'user_id,estacionamiento_id', ignoreDuplicates: true });
     if (error?.code === '23503') return fallo(404, 'Ese estacionamiento ya no existe.');
     if (error) return serverError(request, error, { data: [] });
-    return NextResponse.json({ success: true, data }, { status: 201 });
+    return NextResponse.json({ success: true, data: { estacionamiento_id } }, { status: 201 });
   });
 }
 

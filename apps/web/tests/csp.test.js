@@ -46,6 +46,13 @@ describe('construirCsp', () => {
     expect(directiva(con, 'connect-src')).toContain('https://*.google-analytics.com');
   });
 
+  test('solo carga imágenes propias, de Supabase, del mapa y de los ejemplos', () => {
+    const propios = ["'self'", 'data:', 'blob:', 'https://proyecto.supabase.co'];
+    const imagenes = (extra) => directiva(construirCsp({ ...base, ...extra }), 'img-src');
+    expect(imagenes()).toEqual([...propios, 'https://server.arcgisonline.com', 'https://images.unsplash.com']);
+    expect(imagenes({ teselas: 'https://{s}.mapas.test/{z}/{x}/{y}.png' })).toContain('https://*.mapas.test');
+  });
+
   test('ignora URLs de microservicios vacías o mal escritas', () => {
     const conexiones = directiva(
       construirCsp({ ...base, microservicios: [undefined, '', 'no-es-url', 'https://ms.example.com/api/v1'] }),

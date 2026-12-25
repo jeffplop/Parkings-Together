@@ -67,7 +67,7 @@ test('rechaza mensajes vacíos o demasiado largos, y conversaciones que no exist
   const id = await abrir();
   for (const cuerpo of ['', '   ', 'a'.repeat(2001)]) expect((await mandar(ANA, id, cuerpo)).status).toBe(400);
   expect((await mandar(ANA, 'no-es-un-id', 'Hola')).status).toBe(400);
-  expect((await llamar(iniciar, { como: ANA, cuerpo: { estacionamiento_id: 2 } })).datos.error).toMatch(/no tiene un arrendador/);
+  expect((await llamar(iniciar, { como: ANA, cuerpo: { estacionamiento_id: 2 } })).datos.error).toMatch(/no tiene un anfitrión/);
   expect((await llamar(iniciar, { como: ANA, cuerpo: { estacionamiento_id: 'x' } })).status).toBe(400);
 });
 
@@ -77,6 +77,15 @@ test('frena a quien manda mensajes en masa', async () => {
   for (let i = 0; i < 21; i += 1) estados.push((await mandar('spam', id, `n${i}`)).status);
   expect(estados.filter((e) => e === 201)).toHaveLength(20);
   expect(estados.at(-1)).toBe(429);
+});
+
+test('el límite de la base también se informa como «demasiados pedidos»', async () => {
+  const id = await abrir();
+  const frenar = (message) => { __m.bd = { ...bd, como: (uid) => ({ ...bd.como(uid), rpc: async () => ({ data: null, error: { code: 'P0001', message } }) }) }; };
+  frenar('Estás enviando mensajes muy rápido. Espera un momento');
+  expect((await mandar(ANA, id, 'Hola')).status).toBe(429);
+  frenar('Abriste muchas conversaciones seguidas. Espera un rato');
+  expect((await llamar(iniciar, { como: ANA, cuerpo: { estacionamiento_id: 1 } })).status).toBe(429);
 });
 
 test('un error interno de la base no llega a la pantalla', async () => {

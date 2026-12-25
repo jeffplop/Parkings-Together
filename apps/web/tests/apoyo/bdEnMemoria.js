@@ -8,10 +8,17 @@ import { randomUUID } from 'node:crypto';
 
 const ACTIVAS = ['pendiente', 'confirmada', 'activa'];
 const seCruzan = (a, b) => a.fecha_inicio < b.fecha_fin && a.fecha_fin > b.fecha_inicio;
-/** Lo que sql/018 deja leer solo al servidor: dónde queda la casa de una persona y su nombre. */
+/** Lo que sql/017 deja leer solo al servidor: dónde queda la casa de una persona y su nombre. */
 const PRIVADAS = /\b(direccion|lat|lng|coordenadas|arrendador)\b|\*/;
-const SIN_PERMISO = { data: null, error: { code: '42501', message: 'permission denied for table estacionamientos' } };
+/** Lo único que sql/017 deja escribir a una persona por su cuenta. */
+const ESCRITURAS = { perfiles: ['update'], vehiculos: ['insert', 'update', 'delete'], favoritos: ['insert', 'delete'] };
+const SIN_PERMISO = { data: null, error: { code: '42501', message: 'permission denied' } };
 const excepcion = (message) => ({ data: null, error: { code: 'P0001', message } });
+/** Solo las columnas pedidas, como la API real: si a una ruta le falta una, la prueba lo nota. */
+const elegir = (fila, columnas) => {
+  const pedidas = columnas.split(',').map((c) => c.trim()).filter(Boolean);
+  return !fila || !pedidas.length || pedidas.includes('*') ? fila : Object.fromEntries(pedidas.map((c) => [c, fila[c]]));
+};
 
 export function crearBd(inicial = {}) {
   const tablas = {
@@ -34,9 +41,6 @@ export function crearBd(inicial = {}) {
     conversaciones: (uid) => (c) => participa(c, uid),
     mensajes: (uid) => (m) => participa(tablas.conversaciones.find((c) => c.id === m.conversacion_id), uid),
   };
-  /** De qué filas puede cambiar o borrar cada usuario: en un estacionamiento, solo su dueño. */
-  const escribible = (tabla, uid) => (tabla === 'estacionamientos' && uid !== undefined ? (e) => e.user_id === uid : () => true);
-
   /** Error que devolvería la base si se guardara `fila`, o null. */
   function conflicto(tabla, fila) {
     const otras = tablas[tabla].filter((f) => f.id !== fila.id);
@@ -75,6 +79,8 @@ export function crearBd(inicial = {}) {
         const relacion = columnas.match(/estacionamientos\(([^)]*)\)/)?.[1];
         const delLugar = tabla === 'estacionamientos' ? columnas : relacion ?? '';
         if (uid !== undefined && PRIVADAS.test(delLugar)) return SIN_PERMISO;
+        if (uid !== undefined && !['select', 'nada', ...(ESCRITURAS[tabla] ?? [])].includes(accion)) return SIN_PERMISO;
+        const propias = columnas.replace(/\w+:\w+\([^)]*\)/g, '');
 
         if (accion === 'insert') {
           const filas = [].concat(valores).map((v) => ({ id: randomUUID(), created_at: new Date().toISOString(), ...(tabla === 'estacionamientos' && { activo: true }), ...v }));
@@ -83,9 +89,9 @@ export function crearBd(inicial = {}) {
             if (error) return { data: null, error };
             tablas[tabla].push(fila);
           }
-          return { data: structuredClone(filas), error: null };
+          return { data: structuredClone(filas.map((f) => elegir(f, propias))), error: null };
         }
-        const filas = tablas[tabla].filter((f) => filtros.every((pasa) => pasa(f)) && (accion === 'select' || escribible(tabla, uid)(f)));
+        const filas = accion === 'nada' ? [] : tablas[tabla].filter((f) => filtros.every((pasa) => pasa(f)));
         if (accion === 'delete') tablas[tabla] = tablas[tabla].filter((f) => !filas.includes(f));
         if (accion === 'update') {
           for (const fila of filas) {
@@ -95,9 +101,10 @@ export function crearBd(inicial = {}) {
           }
         }
         if (orden) filas.sort((a, b) => (a[orden.columna] < b[orden.columna] ? -1 : 1) * (orden.ascending ? 1 : -1));
-        const conRelacion = filas.slice(0, maximo).map((f) =>
-          relacion ? { ...f, estacionamiento: tablas.estacionamientos.find((e) => e.id === f.estacionamiento_id) ?? null } : f,
-        );
+        const conRelacion = filas.slice(0, maximo).map((f) => ({
+          ...elegir(f, propias),
+          ...(relacion && { estacionamiento: elegir(tablas.estacionamientos.find((e) => e.id === f.estacionamiento_id), relacion) ?? null }),
+        }));
         return { data: structuredClone(conRelacion), error: null };
       }
       const una = (obligatoria) => {
@@ -111,10 +118,11 @@ export function crearBd(inicial = {}) {
         select: (c = '*') => { columnas = c; return consulta; },
         insert: (v) => { accion = 'insert'; valores = v; return consulta; },
         update: (v) => { accion = 'update'; valores = v; return consulta; },
-        upsert: (v) => {
-          const previa = tablas[tabla].find((f) => f.id === v.id);
+        upsert: (v, { onConflict = 'id', ignoreDuplicates = false } = {}) => {
+          const claves = onConflict.split(',');
+          const previa = tablas[tabla].find((f) => claves.every((c) => f[c] === v[c]));
           if (previa) filtros.push((f) => f === previa);
-          accion = previa ? 'update' : 'insert';
+          accion = !previa ? 'insert' : ignoreDuplicates ? 'nada' : 'update';
           valores = v;
           return consulta;
         },
@@ -151,7 +159,7 @@ export function crearBd(inicial = {}) {
       }),
       iniciar_conversacion({ p_estacionamiento_id: id }) {
         const lugar = tablas.estacionamientos.find((e) => e.id === id);
-        if (!lugar?.user_id) return excepcion('Este estacionamiento no tiene un arrendador registrado');
+        if (!lugar?.user_id) return excepcion('Este estacionamiento no tiene un anfitrión con quien conversar');
         const previa = tablas.conversaciones.find((c) => c.estacionamiento_id === id && c.conductor_id === uid);
         if (previa) return { data: { ...previa }, error: null };
         const nueva = {

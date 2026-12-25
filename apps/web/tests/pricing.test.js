@@ -52,6 +52,10 @@ describe('calcTotal — precio total por duración', () => {
     test('1 hora (60 min) × $20 = $1.200', () => {
       expect(calcTotal(0, 1, 0, soloMin)).toBe(1200);
     });
+
+    test('con centavos redondea igual que la base de datos', () => {
+      expect(calcTotal(0, 0, 50, { price_per_minute: 0.29 })).toBe(15);
+    });
   });
 
   describe('tarifa solo por día', () => {

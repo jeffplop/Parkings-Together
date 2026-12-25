@@ -26,7 +26,8 @@ export async function getSesion(request) {
  * Usa la clave de servicio, que ignora RLS: valida los permisos ANTES de llamarlo y
  * no devuelvas filas completas.
  *
- * Sin la clave (desarrollo local) usa el cliente recibido, limitado por RLS.
+ * Sin la clave usa el cliente recibido. Con sql/017 aplicado eso no alcanza: el mapa, las
+ * reservas y los pagos necesitan la clave, también en desarrollo.
  */
 export function clienteConfiable(db) {
   return process.env.SUPABASE_SERVICE_ROLE_KEY ? getServiceSupabase() : db;

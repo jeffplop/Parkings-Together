@@ -74,6 +74,7 @@ export function errorDeRpc(request, error) {
   const mensaje = error.message || '';
   const status =
     /lleno/i.test(mensaje) ? 409
+    : /muy rápido|muchas conversaciones/i.test(mensaje) ? 429
     : /autoriz|autenticado|^solo el/i.test(mensaje) ? 403
     : /no encontrad/i.test(mensaje) ? 404
     : 400;

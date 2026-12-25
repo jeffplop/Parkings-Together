@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@parkings/supabase-db';
 import { api, mensajeDeError } from '../lib/api';
 import { distanciaKm } from '../lib/distancia';
-import { aplicarCambio, publico } from '../lib/lugares';
+import { aplicarCambio } from '../lib/lugares';
 import { useGeolocation } from './useGeolocation';
 
 const ESPERA_MS = 300;
@@ -61,19 +61,28 @@ export function useMapRadar() {
 
   // Cambios en vivo: cupos, precios, lugares que se publican o se retiran.
   useEffect(() => {
+    // El aviso de un lugar nuevo no dice dónde queda (sql/017): se pide a la API.
+    const agregar = async (id) => {
+      const z = zona.current;
+      if (!z?.centro) return;
+      const { success, data: lugar } = await api.mapas.porId(id);
+      if (!success || distanciaKm(z.centro.lat, z.centro.lng, lugar.lat, lugar.lng) > z.radio) return;
+      setResultado((r) => (r.lugares.some((p) => p.id === id) ? r : { ...r, lugares: [...r.lugares, lugar] }));
+    };
     const canal = supabase
       .channel('estacionamientos-en-vivo')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'estacionamientos' }, ({ eventType, new: fila, old }) => {
+        if (eventType === 'INSERT') {
+          agregar(fila.id);
+          return;
+        }
         const quitar = eventType === 'DELETE' || fila.activo === false;
         const id = eventType === 'DELETE' ? old.id : fila.id;
         setSeleccionado((s) => (s?.id !== id ? s : quitar ? null : aplicarCambio(s, fila)));
-        setResultado((r) => {
-          if (quitar) return { ...r, lugares: r.lugares.filter((p) => p.id !== id) };
-          if (r.lugares.some((p) => p.id === id)) return { ...r, lugares: r.lugares.map((p) => aplicarCambio(p, fila)) };
-          const z = zona.current;
-          const dentro = z?.centro && distanciaKm(z.centro.lat, z.centro.lng, fila.lat, fila.lng) <= z.radio;
-          return dentro ? { ...r, lugares: [...r.lugares, publico(fila)] } : r;
-        });
+        setResultado((r) => ({
+          ...r,
+          lugares: quitar ? r.lugares.filter((p) => p.id !== id) : r.lugares.map((p) => aplicarCambio(p, fila)),
+        }));
       })
       .subscribe();
     return () => {

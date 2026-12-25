@@ -478,6 +478,14 @@ describe('gestionar la reserva', () => {
     expect(bd.tablas.reservas[0].estado).toBe('confirmada');
   });
 
+  test('mover una sin pagar la deja por confirmar, salvo que el lugar no tenga anfitrión', async () => {
+    const conAnfitrion = await reservaDeAna();
+    const sinAnfitrion = await reservaDeAna({ parking_id: 2, ...horario(600) });
+    await accion(HUGO, { action: 'confirmar', reserva_id: conAnfitrion.id });
+    for (const { id } of [conAnfitrion, sinAnfitrion]) await accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(300, 3) });
+    expect(bd.tablas.reservas.map((r) => [r.estado, r.precio_total])).toEqual([['pendiente', 3000], ['confirmada', 1500]]);
+  });
+
   test('tampoco se puede mover más allá de la anticipación del plan', async () => {
     const { id } = await reservaDeAna();
     const mover = (dias) => accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(dias * 1440, 2) });

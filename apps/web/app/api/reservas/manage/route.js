@@ -183,7 +183,7 @@ async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }
 
   const { data: actual } = await db
     .from('reservas')
-    .select('id, spot_label, precio_total, estacionamiento:estacionamientos(id, es_pmr, total_spots, occupied_spots, precio_hora, price_per_minute, price_per_day)')
+    .select('id, spot_label, precio_total, estacionamiento:estacionamientos(id, user_id, es_pmr, total_spots, occupied_spots, precio_hora, price_per_minute, price_per_day)')
     .eq('id', reserva_id)
     .single();
   const lugar = actual?.estacionamiento;
