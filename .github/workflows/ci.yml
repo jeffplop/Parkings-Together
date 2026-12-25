@@ -40,7 +40,7 @@ jobs:
       - name: Instalar dependencias
         # `npm ci` respeta package-lock.json de forma estricta: el CI compila
         # exactamente las mismas versiones que la máquina de desarrollo.
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Cache de Turborepo
         uses: actions/cache@v6
@@ -101,7 +101,7 @@ jobs:
           cache: npm
 
       - name: Instalar dependencias
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # Usa el Chrome que ya trae la máquina de GitHub. No llama a ningún servicio real.
       - name: Compilar y recorrer el sitio (flujos, accesibilidad y CSP)
@@ -133,7 +133,7 @@ jobs:
           cache: npm
 
       - name: Instalar dependencias
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # Las que quedan están explicadas en SECURITY.md.
       - name: Lo que se publica (falla ante alertas altas)

@@ -40,7 +40,7 @@ jobs:
           cache: npm
 
       - name: Instalar dependencias
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # Una etiqueta no debe publicarse si el código no pasa el control de calidad.
       - name: Lint, pruebas y build
