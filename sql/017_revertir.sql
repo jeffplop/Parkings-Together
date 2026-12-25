@@ -23,6 +23,8 @@ GRANT EXECUTE ON FUNCTION
   public.buscar_estacionamientos_radio(float8, float8, float8, text, text, boolean, integer, boolean) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.reservar_estacionamiento(integer) TO authenticated;
 
+DROP POLICY IF EXISTS anterior_ver ON public.estacionamientos;
+CREATE POLICY anterior_ver ON public.estacionamientos FOR SELECT TO anon, authenticated USING (true);
 DROP POLICY IF EXISTS anterior_escribir ON public.estacionamientos;
 CREATE POLICY anterior_escribir ON public.estacionamientos FOR ALL TO authenticated
   USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));

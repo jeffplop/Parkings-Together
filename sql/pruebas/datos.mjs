@@ -6,6 +6,7 @@ export const EVA = 'a0000000-0000-4000-8000-000000000003'; // no participa en na
 export const PENDIENTE = 'b0000000-0000-4000-8000-000000000001';
 export const PAGADA = 'b0000000-0000-4000-8000-000000000002';
 export const TERMINADA = 'b0000000-0000-4000-8000-000000000003';
+export const EN_CURSO = 'b0000000-0000-4000-8000-000000000004'; // confirmada, y ya empezó
 export const [CASA, DEMO, PATIO, CERRADO] = [1, 2, 3, 4];
 
 export const DATOS = `
@@ -21,7 +22,8 @@ export const DATOS = `
   INSERT INTO reservas (id, estacionamiento_id, conductor_id, estado, spot_label, precio_total, fecha_inicio, fecha_fin, calificacion, comentario) VALUES
     ('${PENDIENTE}', ${CASA}, '${LUIS}', 'pendiente', 'A1', 3000, now() + '5 days', now() + '5 days 2 hours', NULL, NULL),
     ('${PAGADA}', ${CASA}, '${LUIS}', 'confirmada', 'A1', 3000, now() + '6 days', now() + '6 days 2 hours', NULL, NULL),
-    ('${TERMINADA}', ${CASA}, '${LUIS}', 'completada', 'A1', 3000, now() - interval '3 days', now() - interval '2 days', 4, 'Buen acceso');
+    ('${TERMINADA}', ${CASA}, '${LUIS}', 'completada', 'A1', 3000, now() - interval '3 days', now() - interval '2 days', 4, 'Buen acceso'),
+    ('${EN_CURSO}', ${CASA}, '${LUIS}', 'confirmada', 'A2', 3000, now() - interval '1 hour', now() + interval '1 hour', NULL, NULL);
   INSERT INTO payments (reserva_id, user_id, amount, status, provider) VALUES ('${PAGADA}', '${LUIS}', 3000, 'completed', 'webpay');
   INSERT INTO spot_locks (estacionamiento_id, spot_label, user_id) VALUES (${DEMO}, 'A1', '${LUIS}');
   INSERT INTO storage.objects (bucket_id, name) VALUES ('parking-photos', '${ANA}/entrada.jpg');

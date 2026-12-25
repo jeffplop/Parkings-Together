@@ -3,10 +3,11 @@
 
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { distanciaKm, radioEnLaBase } from '../../apps/web/src/lib/distancia.js';
 import { nombreCorto } from '../../apps/web/src/lib/formato.js';
 import { calcTotal } from '../../apps/web/src/lib/pricing.js';
 import { como, consigue, copiar, crearBase, ejecutar, servidor } from './base.mjs';
-import { ANA, CASA, CERRADO, DATOS, DEMO, EVA, LUIS, PAGADA, PATIO, PENDIENTE, TERMINADA } from './datos.mjs';
+import { ANA, CASA, CERRADO, DATOS, DEMO, EN_CURSO, EVA, LUIS, PAGADA, PATIO, PENDIENTE, TERMINADA } from './datos.mjs';
 
 const reservar = (lugar, desde, hasta) => `SELECT * FROM crear_reserva_pro(${lugar}, now() + interval '${desde}', now() + interval '${hasta}')`;
 
@@ -27,12 +28,15 @@ const ATAQUES = [
   ['borrar una reserva', LUIS, `DELETE FROM reservas WHERE id = '${TERMINADA}' RETURNING id`],
   ['ponerse el plan Premium', LUIS, `UPDATE perfiles SET plan = 'premium' WHERE id = '${LUIS}' RETURNING id`],
   ['borrar su perfil para crearlo con otro plan', LUIS, `DELETE FROM perfiles WHERE id = '${LUIS}' RETURNING id`],
+  ['hacerse pasar por la empresa', LUIS, `UPDATE perfiles SET nombre = 'Soporte', apellido = 'Parkings Together' WHERE id = '${LUIS}' RETURNING id`],
   ['escribir un libro en su nombre', LUIS, `UPDATE perfiles SET nombre = repeat('a', 5000) WHERE id = '${LUIS}' RETURNING id`],
   ['ponerse cinco estrellas', ANA, `UPDATE estacionamientos SET rating = 5, reviews_count = 900 WHERE id = ${CASA} RETURNING id`],
   ['publicar más de lo que permite su plan', ANA, `INSERT INTO estacionamientos (nombre, lat, lng, user_id) VALUES ('Otro', 0, 0, '${ANA}') RETURNING id`],
   ['leer direcciones sin tener cuenta', null, 'SELECT direccion, lat, lng FROM estacionamientos WHERE user_id IS NOT NULL'],
   ['leer direcciones con una cuenta', EVA, 'SELECT coordenadas FROM estacionamientos WHERE user_id IS NOT NULL'],
   ['leer direcciones con la búsqueda', null, 'SELECT direccion FROM buscar_estacionamientos_radio(-33.42, -70.61, 10)'],
+  ['ver un lugar que no está publicado', EVA, `SELECT nombre FROM estacionamientos WHERE id = ${CERRADO}`],
+  ['dar con una reserva a partir de su reseña', null, `SELECT 1 FROM obtener_resenas(${CASA}) WHERE id = '${TERMINADA}'`],
   ['saber el apellido de quien dejó una reseña', null, `SELECT 1 FROM obtener_resenas(${CASA}) WHERE autor_nombre ~ 'Pérez'`],
   ['ver qué plaza está eligiendo otra persona', EVA, 'SELECT user_id FROM spot_locks'],
   ['reservar su propio estacionamiento', ANA, reservar(CASA, '1 hour', '2 hours')],
@@ -41,6 +45,8 @@ const ATAQUES = [
   ['ocupar un lugar por un año', LUIS, reservar(DEMO, '1 hour', '365 days')],
   ['ocupar un lugar sin decir hasta cuándo', LUIS, `SELECT * FROM reservar_estacionamiento(${CASA})`],
   ['terminar una reserva antes de ir', LUIS, `SELECT * FROM completar_reserva('${PAGADA}')`],
+  ['terminar una reserva pagada antes de que empiece', ANA, `SELECT * FROM completar_reserva('${PAGADA}')`],
+  ['mover una reserva que ya empezó, para cancelarla después', LUIS, `SELECT * FROM reprogramar_reserva('${EN_CURSO}', now() + interval '7 days', now() + interval '7 days 2 hours')`],
   ['alargar una reserva ya pagada', LUIS, `SELECT * FROM reprogramar_reserva('${PAGADA}', now() + interval '7 days', now() + interval '9 days')`],
 ];
 
@@ -109,7 +115,7 @@ describe('la web sigue funcionando', () => {
   });
 
   test('la anfitriona puede terminar una reserva cuando el auto se va antes', async () => {
-    assert.equal(await consigue(ahora, ANA, `SELECT * FROM completar_reserva('${PAGADA}')`), true);
+    assert.equal(await consigue(ahora, ANA, `SELECT * FROM completar_reserva('${EN_CURSO}')`), true);
   });
 
   test('un lugar sin anfitrión confirma solo', async () => {
@@ -123,6 +129,19 @@ describe('la web sigue funcionando', () => {
     await assert.rejects(enPatio, /lleno/);
     for (let i = 0; i < 4; i += 1) await como(ahora, EVA, reservar(CASA, `${12 + i} days`, `${12 + i} days 1 hour`));
     await assert.rejects(como(ahora, EVA, reservar(CASA, '20 days', '20 days 1 hour')), /Tienes 5 reservas/);
+  });
+
+  test('dos reservas cortas en la misma plaza no le cierran la otra a una larga', async () => {
+    const enA1 = async (desde, hasta) => {
+      const [{ id }] = await como(ahora, LUIS, reservar(CASA, desde, hasta));
+      await servidor(ahora, "UPDATE reservas SET spot_label = 'A1' WHERE id = $1", [id]);
+    };
+    await enA1('25 days', '25 days 1 hour');
+    await enA1('25 days 3 hours', '25 days 4 hours');
+    const todoElRato = reservar(CASA, '25 days', '25 days 4 hours');
+    await servidor(ahora, "UPDATE reservas SET estado = 'cancelada' WHERE conductor_id = $1 AND estado = 'pendiente'", [EVA]);
+    await como(ahora, EVA, todoElRato);
+    await assert.rejects(como(ahora, EVA, todoElRato), /lleno/);
   });
 
   test('dos reservas no comparten plaza y horario, aunque se pidan a la vez', async () => {
@@ -144,8 +163,10 @@ describe('la web sigue funcionando', () => {
   test('cambiar la hora: vuelve a quedar por confirmar, salvo que ya esté pagada', async () => {
     const mover = (id, inicio, fin) =>
       como(ahora, LUIS, `SELECT * FROM reprogramar_reserva('${id}', now() + interval '${inicio}', now() + interval '${fin}')`);
+    await servidor(ahora, `UPDATE estacionamientos SET precio_hora = 1800 WHERE id = ${CASA}`);
     const [pagada] = await mover(PAGADA, '8 days', '8 days 2 hours');
-    assert.equal(pagada.estado, 'confirmada');
+    assert.deepEqual([pagada.estado, Number(pagada.precio_total)], ['confirmada', 3000], 'la tarifa nueva no toca lo que ya pagó');
+    await servidor(ahora, `UPDATE estacionamientos SET precio_hora = 1500 WHERE id = ${CASA}`);
     await como(ahora, ANA, `SELECT confirmar_reserva('${PENDIENTE}')`);
     const [sinPagar] = await mover(PENDIENTE, '9 days', '9 days 3 hours');
     assert.deepEqual([sinPagar.estado, Number(sinPagar.precio_total)], ['pendiente', 4500]);
@@ -232,6 +253,29 @@ describe('la base calcula lo mismo que la web', () => {
     assert.deepEqual(distintos.rows, []);
   });
 
+  test('la distancia: la base encuentra todo lo que la web muestra dentro del radio', async () => {
+    const rad = Math.PI / 180;
+    const casos = [];
+    for (const lat of [-18.5, -33.4, -53.2]) {
+      for (const km of [1, 100]) {
+        for (let rumbo = 0; rumbo < 360; rumbo += 45) {
+          const [arco, desde] = [(km * 0.9999) / 6371, lat * rad];
+          const hasta = Math.asin(Math.sin(desde) * Math.cos(arco) + Math.cos(desde) * Math.sin(arco) * Math.cos(rumbo * rad));
+          const giro = Math.atan2(Math.sin(rumbo * rad) * Math.sin(arco) * Math.cos(desde), Math.cos(arco) - Math.sin(desde) * Math.sin(hasta));
+          casos.push({ lat, km, rumbo, lat2: hasta / rad, lng2: -70.6 + giro / rad });
+        }
+      }
+    }
+    for (const c of casos) assert.ok(distanciaKm(c.lat, -70.6, c.lat2, c.lng2) <= c.km);
+    const fuera = async (radio) => (await ahora.query(
+      `SELECT lat, km, rumbo FROM jsonb_to_recordset($1) AS c (lat float8, km float8, rumbo int, lat2 float8, lng2 float8, radio float8)
+       WHERE NOT ST_DWithin(ST_SetSRID(ST_MakePoint(-70.6, lat), 4326)::geography, ST_SetSRID(ST_MakePoint(lng2, lat2), 4326)::geography, radio * 1000)`,
+      [JSON.stringify(casos.map((c) => ({ ...c, radio: radio(c.km) })))],
+    )).rows;
+    assert.ok((await fuera((km) => km + 0.1)).length > 0, 'una holgura fija no alcanza en radios grandes');
+    assert.deepEqual(await fuera(radioEnLaBase), []);
+  });
+
   test('el nombre corto', async () => {
     for (const nombre of ['Luis Pérez Vera', 'Eva', '  Ana   maría ', 'Ana R.', 'Cuenta cerrada', '', null]) {
       const { rows } = await ahora.query('SELECT nombre_corto($1) AS corto', [nombre]);
@@ -248,12 +292,47 @@ describe('las migraciones', () => {
     assert.deepEqual(reglas.filter((r) => r.cumple !== 'sí'), []);
   });
 
+  test('017 se aplica aunque queden datos de antes que no cumplen las reglas, y los corrige', async () => {
+    const base = await copiar(antes);
+    await base.exec(`
+      INSERT INTO reservas (estacionamiento_id, conductor_id, estado, spot_label, fecha_inicio, fecha_fin)
+        SELECT ${PATIO}, '${LUIS}', estado, 'A1', now() - interval '9 days', now() - interval '8 days'
+        FROM unnest(ARRAY['pendiente', 'pendiente', 'confirmada', 'activa']) AS estado;
+      INSERT INTO payments (reserva_id, user_id, amount, status) SELECT id, '${LUIS}', 8000, 'completed' FROM reservas WHERE estacionamiento_id = ${PATIO} LIMIT 1;
+      INSERT INTO vehiculos (user_id, patente, modelo, color) VALUES ('${LUIS}', 'ab-cd 12', '', '');
+      INSERT INTO estacionamientos (nombre, lat, lng, user_id, total_spots, precio_hora) VALUES ('Sin plazas', 0, 0, '${ANA}', 0, -5);
+      INSERT INTO payments (reserva_id, user_id, amount, status) VALUES (gen_random_uuid(), '${LUIS}', 1, 'failed');
+    `);
+    await ejecutar(base, '017_reglas_en_la_base.sql');
+    const { rows: cerradas } = await base.query('SELECT estado, count(*)::int AS n FROM reservas WHERE estacionamiento_id = $1 GROUP BY 1 ORDER BY 1', [PATIO]);
+    assert.deepEqual(cerradas, [{ estado: 'cancelada', n: 1 }, { estado: 'completada', n: 3 }]);
+    assert.deepEqual((await base.query('SELECT patente FROM vehiculos')).rows, [{ patente: 'ABCD12' }]);
+    assert.deepEqual((await base.query("SELECT activo, total_spots, precio_hora FROM estacionamientos WHERE nombre = 'Sin plazas'")).rows, [{ activo: false, total_spots: 1, precio_hora: 0 }]);
+    assert.equal((await base.query("SELECT estado FROM reservas WHERE id = $1", [EN_CURSO])).rows[0].estado, 'confirmada', 'lo que sigue en curso no se toca');
+  });
+
+  test('017_antes encuentra lo que haría fallar a 017', async () => {
+    const revisar = async (base) => (await ejecutar(base, '017_antes.sql')).at(-1).rows;
+    assert.deepEqual(await revisar(antes), []);
+
+    const cruzadas = await copiar(antes);
+    await cruzadas.exec(`UPDATE reservas SET fecha_inicio = now() + '6 days 1 hour', fecha_fin = now() + '6 days 3 hours' WHERE id = '${PENDIENTE}'`);
+    assert.deepEqual(await revisar(cruzadas), [{ problema: 'Comparten plaza y horario', reserva: PENDIENTE, otra_reserva: PAGADA }]);
+    await assert.rejects(ejecutar(cruzadas, '017_reglas_en_la_base.sql'), /reservas_sin_choques/);
+
+    const pagadaDosVeces = await copiar(antes);
+    await pagadaDosVeces.exec(`INSERT INTO payments (reserva_id, user_id, amount, status) VALUES ('${PAGADA}', '${LUIS}', 3000, 'completed')`);
+    assert.deepEqual(await revisar(pagadaDosVeces), [{ problema: 'Tiene dos pagos', reserva: PAGADA, otra_reserva: null }]);
+    await assert.rejects(ejecutar(pagadaDosVeces, '017_reglas_en_la_base.sql'), /payments_un_completed_por_reserva/);
+  });
+
   test('los archivos antiguos que borran los favoritos se niegan a correr', async () => {
     for (const archivo of ['008_favoritos_resenas.sql', 'APLICAR_TODO.sql']) await assert.rejects(ejecutar(ahora, archivo), /histórico/);
   });
 
   test('017_revertir devuelve lo que usaba la web anterior, y 017 lo vuelve a quitar', async () => {
-    const DE_LA_WEB_ANTERIOR = ATAQUES.filter(([, , sql]) => /^(INSERT|UPDATE|DELETE)/.test(sql) && !/repeat\(/.test(sql));
+    // Lo que impide una restricción, y no un permiso, sigue impedido.
+    const DE_LA_WEB_ANTERIOR = ATAQUES.filter(([, , sql]) => /^(INSERT|UPDATE|DELETE)/.test(sql) && !/repeat\(|Soporte/.test(sql));
     assert.ok(DE_LA_WEB_ANTERIOR.length >= 8);
     const base = await copiar(antes);
     const comprobar = async (esperado) => {
@@ -262,7 +341,7 @@ describe('las migraciones', () => {
     await ejecutar(base, '017_reglas_en_la_base.sql');
     await ejecutar(base, '017_revertir.sql');
     await comprobar(true);
-    assert.equal(await consigue(base, null, 'SELECT * FROM estacionamientos'), true);
+    assert.equal(await consigue(base, null, `SELECT * FROM estacionamientos WHERE id = ${CERRADO}`), true);
     assert.equal(await consigue(base, null, 'SELECT id FROM buscar_estacionamientos_radio(-33.42, -70.61, 10)'), true);
     await ejecutar(base, '017_reglas_en_la_base.sql');
     await comprobar(false);

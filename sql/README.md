@@ -6,6 +6,7 @@ PostgreSQL 17 en Supabase, con PostGIS para buscar por distancia.
 | --- | --- | --- |
 | `000_esquema_base.sql` | Tablas, funciones y permisos tal como estaban el 25 de diciembre de 2026 | Solo en una base nueva |
 | `011_seed_estacionamientos_v2.sql` | 20 estacionamientos de ejemplo | Solo en una base nueva, si los quieres |
+| `017_antes.sql` | Dice si algún dato haría fallar a 017. Solo lee | Justo antes de 017 |
 | `017_reglas_en_la_base.sql` | Las reglas de pagos, precios, planes, cupos y direcciones | Después de publicar la web que trae este archivo |
 | `018_postgis_fuera_de_public.sql` | Saca PostGIS de la parte que publica la API | Después de 017 |
 | `017_revertir.sql` | Devuelve los permisos que usaba la web anterior | Solo si hay que volver a publicarla |

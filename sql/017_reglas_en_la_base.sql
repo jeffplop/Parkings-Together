@@ -12,13 +12,44 @@
 --           escribía directo en la base y dejaría de funcionar.
 -- CÓMO      Supabase → SQL Editor → pega todo → Run. Se aplica completo o no se aplica, y se
 --           puede repetir. No borra datos.
+-- ANTES     sql/017_antes.sql dice si algún dato lo haría fallar.
 -- DESPUÉS   Muestra una lista de reglas: todas deben decir «sí».
 -- DESHACER  sql/017_revertir.sql
 -- PRUEBAS   npm run test:sql
 
 BEGIN;
 
--- ── 1. Lo que los datos no pueden contradecir ───────────────────────────────────────────
+-- ── 1. Datos de antes que no cumplirían las reglas ──────────────────────────────────────
+
+-- Reservas de días pasados que seguían abiertas.
+UPDATE public.reservas r
+SET estado = CASE
+  WHEN r.estado = 'pendiente' AND NOT EXISTS (SELECT 1 FROM public.payments p WHERE p.reserva_id = r.id AND p.status = 'completed')
+  THEN 'cancelada' ELSE 'completada' END
+WHERE r.estado IN ('pendiente', 'confirmada', 'activa') AND r.fecha_fin < now();
+
+-- «abcd-12» y «ABCD12» son la misma patente.
+UPDATE public.vehiculos SET patente = upper(regexp_replace(patente, '[^A-Za-z0-9]', '', 'g'))
+WHERE patente <> upper(regexp_replace(patente, '[^A-Za-z0-9]', '', 'g'));
+
+-- Un lugar sin plazas o con una tarifa negativa deja de publicarse hasta que lo corrijan.
+UPDATE public.estacionamientos
+SET activo = false, total_spots = greatest(total_spots, 1), precio_hora = greatest(precio_hora, 0),
+    price_per_day = greatest(price_per_day, 0), price_per_minute = greatest(price_per_minute, 0)
+WHERE total_spots < 1 OR least(precio_hora, price_per_day, price_per_minute) < 0;
+
+-- Un lugar nuevo nacía con 4,5 estrellas y 10 reseñas que nadie escribió.
+ALTER TABLE public.estacionamientos ALTER rating SET DEFAULT 0, ALTER reviews_count SET DEFAULT 0;
+UPDATE public.estacionamientos e SET rating = verdad.nota, reviews_count = verdad.total
+FROM (
+  SELECT l.id, coalesce(round(avg(r.calificacion), 2), 0)::real AS nota, count(r.calificacion)::integer AS total
+  FROM public.estacionamientos l LEFT JOIN public.reservas r ON r.estacionamiento_id = l.id
+  GROUP BY l.id
+) AS verdad
+WHERE verdad.id = e.id AND (e.rating, e.reviews_count) IS DISTINCT FROM (verdad.nota, verdad.total);
+
+
+-- ── 2. Lo que los datos no pueden contradecir ───────────────────────────────────────────
 
 CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions;
 
@@ -34,19 +65,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS payments_un_completed_por_reserva
   ON public.payments (reserva_id) WHERE status = 'completed' AND reserva_id IS NOT NULL;
 ALTER TABLE public.payments
   DROP CONSTRAINT IF EXISTS payments_reserva_id_fkey,
-  ADD CONSTRAINT payments_reserva_id_fkey FOREIGN KEY (reserva_id) REFERENCES public.reservas (id);
+  ADD CONSTRAINT payments_reserva_id_fkey FOREIGN KEY (reserva_id) REFERENCES public.reservas (id) NOT VALID;
 
--- NOT VALID: se exige a lo que se escriba desde ahora, sin revisar lo que ya estaba.
 ALTER TABLE public.estacionamientos
   DROP CONSTRAINT IF EXISTS estacionamientos_tarifas_validas,
   ADD CONSTRAINT estacionamientos_tarifas_validas
-    CHECK (precio_hora >= 0 AND price_per_day >= 0 AND price_per_minute >= 0 AND total_spots >= 1) NOT VALID;
+    CHECK (precio_hora >= 0 AND price_per_day >= 0 AND price_per_minute >= 0 AND total_spots >= 1);
+
+-- NOT VALID: se exige a lo que se escriba desde ahora, sin revisar lo que ya estaba.
 ALTER TABLE public.perfiles
   DROP CONSTRAINT IF EXISTS perfiles_largos,
   ADD CONSTRAINT perfiles_largos CHECK (
     length(nombre) <= 130 AND length(apellido) <= 60 AND length(telefono) <= 20 AND length(empresa) <= 120
     AND length(tipo_vehiculo) <= 20 AND length(avatar_url) <= 300
-  ) NOT VALID;
+  ) NOT VALID,
+  -- Nadie se hace pasar por la empresa en el chat. Es la regla de apps/web/src/lib/acceso.js.
+  DROP CONSTRAINT IF EXISTS perfiles_sin_suplantar,
+  ADD CONSTRAINT perfiles_sin_suplantar
+    CHECK (concat_ws(' ', nombre, apellido) !~* 'soporte|administrador|parkings?\s*together') NOT VALID;
 ALTER TABLE public.vehiculos
   DROP CONSTRAINT IF EXISTS vehiculos_validos,
   ADD CONSTRAINT vehiculos_validos CHECK (
@@ -69,7 +105,7 @@ CREATE TRIGGER trg_payments_updated_at BEFORE UPDATE ON public.payments
   FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
 
 
--- ── 2. Reservas ─────────────────────────────────────────────────────────────────────────
+-- ── 3. Reservas ─────────────────────────────────────────────────────────────────────────
 
 -- Lo mismo que calcula apps/web/src/lib/pricing.js: días completos, después horas y al
 -- final minutos. Una fracción se paga en proporción y nunca cuesta más que el bloque entero.
@@ -116,8 +152,10 @@ BEGIN
   IF inicio > now() + interval '31 days' THEN RAISE EXCEPTION 'Puedes reservar hasta con 31 días de anticipación'; END IF;
   IF NOT lugar.activo THEN RAISE EXCEPTION 'Este estacionamiento no está recibiendo reservas'; END IF;
 
+  -- Cuenta las plazas que no están libres todo el rato: dos reservas cortas en la misma
+  -- ocupan una. Una reserva que aún no tiene plaza puede terminar en cualquiera.
   IF lugar.total_spots <= (
-    SELECT count(*) FROM public.reservas r
+    SELECT count(DISTINCT r.spot_label) + count(*) FILTER (WHERE r.spot_label IS NULL) FROM public.reservas r
     WHERE r.estacionamiento_id = lugar.id
       AND r.id IS DISTINCT FROM excepto
       AND r.estado IN ('pendiente', 'confirmada', 'activa')
@@ -169,7 +207,6 @@ DECLARE
   v_reserva public.reservas;
   v_lugar   public.estacionamientos;
   v_pagada  boolean;
-  v_precio  integer;
 BEGIN
   IF v_uid IS NULL THEN RAISE EXCEPTION 'No autenticado'; END IF;
   SELECT * INTO v_reserva FROM public.reservas WHERE id = p_reserva_id FOR UPDATE;
@@ -178,12 +215,14 @@ BEGIN
   IF v_reserva.estado NOT IN ('pendiente', 'confirmada') THEN
     RAISE EXCEPTION 'Solo se reprograman reservas pendientes o confirmadas';
   END IF;
+  -- Moverla cuando ya empezó permitiría usar la plaza y después cancelar con devolución.
+  IF v_reserva.fecha_inicio <= now() THEN RAISE EXCEPTION 'Solo se puede mover una reserva que no ha empezado'; END IF;
   SELECT * INTO v_lugar FROM public.estacionamientos WHERE id = v_reserva.estacionamiento_id FOR UPDATE;
   PERFORM public.exigir_cupo(v_lugar, p_fecha_inicio, p_fecha_fin, p_reserva_id);
 
-  v_precio := public.precio_reserva(v_lugar, p_fecha_inicio, p_fecha_fin);
+  -- Lo ya pagado no cambia de precio, aunque el anfitrión haya subido la tarifa.
   v_pagada := EXISTS (SELECT 1 FROM public.payments WHERE reserva_id = p_reserva_id AND status = 'completed');
-  IF v_pagada AND v_precio <> v_reserva.precio_total THEN
+  IF v_pagada AND p_fecha_fin - p_fecha_inicio <> v_reserva.fecha_fin - v_reserva.fecha_inicio THEN
     RAISE EXCEPTION 'Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo';
   END IF;
 
@@ -191,7 +230,7 @@ BEGIN
     fecha_inicio = p_fecha_inicio,
     fecha_fin = p_fecha_fin,
     duration_hours = extract(epoch FROM p_fecha_fin - p_fecha_inicio) / 3600,
-    precio_total = v_precio,
+    precio_total = CASE WHEN v_pagada THEN precio_total ELSE public.precio_reserva(v_lugar, p_fecha_inicio, p_fecha_fin) END,
     -- El anfitrión tiene que aceptar el horario nuevo, salvo que ya esté pagada o no haya uno.
     estado = CASE WHEN v_pagada OR v_lugar.user_id IS NULL THEN 'confirmada' ELSE 'pendiente' END
   WHERE id = p_reserva_id
@@ -219,6 +258,10 @@ BEGIN
   -- El conductor podría terminarla sin haber ido, solo para dejar una reseña.
   IF v_uid IS DISTINCT FROM v_anfitrion AND v_reserva.fecha_fin > now() THEN
     RAISE EXCEPTION 'Podrás darla por terminada cuando pase la hora de salida';
+  END IF;
+  -- Y el anfitrión, antes de que empiece, solo para que no se pueda cancelar con devolución.
+  IF v_reserva.estado = 'confirmada' AND v_reserva.fecha_inicio > now() THEN
+    RAISE EXCEPTION 'Esta reserva todavía no empieza';
   END IF;
 
   UPDATE public.reservas SET estado = 'completada' WHERE id = p_reserva_id RETURNING * INTO v_reserva;
@@ -257,7 +300,7 @@ BEGIN
 END $$;
 
 
--- ── 3. Reseñas y nombres ────────────────────────────────────────────────────────────────
+-- ── 4. Reseñas y nombres ────────────────────────────────────────────────────────────────
 
 -- "Juan Pérez Soto" → "Juan P.", igual que `nombreCorto` en apps/web/src/lib/formato.js.
 CREATE OR REPLACE FUNCTION public.nombre_corto(nombre text, apellido text DEFAULT NULL)
@@ -273,7 +316,13 @@ AS $$
   FROM regexp_split_to_array(btrim(concat_ws(' ', nombre, apellido)), '\s+') AS p
 $$;
 
--- Reseñas públicas. Hacia afuera nunca sale el apellido de quien opina.
+UPDATE public.conversaciones
+SET conductor_nombre = public.nombre_corto(conductor_nombre), arrendador_nombre = public.nombre_corto(arrendador_nombre)
+WHERE conductor_nombre IS DISTINCT FROM public.nombre_corto(conductor_nombre)
+   OR arrendador_nombre IS DISTINCT FROM public.nombre_corto(arrendador_nombre);
+
+-- Reseñas públicas. Nunca salen el apellido de quien opina ni el número de su reserva, que
+-- es lo que lleva el código QR del comprobante: el id es otro, que solo sirve para ordenar.
 CREATE OR REPLACE FUNCTION public.obtener_resenas(p_estacionamiento_id integer)
 RETURNS TABLE (
   id uuid, calificacion integer, comentario text, review_photo_url text, created_at timestamptz,
@@ -281,7 +330,7 @@ RETURNS TABLE (
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
 AS $$
-  SELECT r.id, r.calificacion, r.comentario, r.review_photo_url, r.created_at,
+  SELECT md5(r.id::text)::uuid, r.calificacion, r.comentario, r.review_photo_url, r.created_at,
          public.nombre_corto(p.nombre, p.apellido), NULL::text, p.avatar_url
   FROM public.reservas r
   LEFT JOIN public.perfiles p ON p.id = r.conductor_id
@@ -320,7 +369,7 @@ BEGIN
 END $$;
 
 
--- ── 4. Mensajes ─────────────────────────────────────────────────────────────────────────
+-- ── 5. Mensajes ─────────────────────────────────────────────────────────────────────────
 
 CREATE OR REPLACE FUNCTION public.iniciar_conversacion(p_estacionamiento_id integer)
 RETURNS public.conversaciones
@@ -389,7 +438,7 @@ BEGIN
 END $$;
 
 
--- ── 5. Búsqueda por distancia ───────────────────────────────────────────────────────────
+-- ── 6. Búsqueda por distancia ───────────────────────────────────────────────────────────
 
 -- Antes comparaba grados con metros y devolvía todo el país. Además, no encontraba un
 -- nombre con «%» o «_».
@@ -412,7 +461,7 @@ AS $$
 $$;
 
 
--- ── 6. Quién puede leer y escribir cada cosa ────────────────────────────────────────────
+-- ── 7. Quién puede leer y escribir cada cosa ────────────────────────────────────────────
 
 REVOKE ALL ON
   public.estacionamientos, public.perfiles, public.usuarios, public.vehiculos, public.favoritos,
@@ -450,7 +499,9 @@ BEGIN
   END LOOP;
 END $$;
 
-CREATE POLICY ver_todos ON public.estacionamientos FOR SELECT TO anon, authenticated USING (true);
+-- El servidor web sí lee los que dejaron de publicarse, para quien ya reservó en ellos.
+CREATE POLICY ver_publicados_y_propios ON public.estacionamientos FOR SELECT TO anon, authenticated
+  USING (activo OR user_id = (SELECT auth.uid()));
 CREATE POLICY ver_el_propio ON public.perfiles FOR SELECT TO authenticated USING (id = (SELECT auth.uid()));
 CREATE POLICY cambiar_el_propio ON public.perfiles FOR UPDATE TO authenticated
   USING (id = (SELECT auth.uid())) WITH CHECK (id = (SELECT auth.uid()));
@@ -488,7 +539,7 @@ GRANT EXECUTE ON FUNCTION
   public.buscar_estacionamientos_radio(float8, float8, float8, text, text, boolean, integer, boolean) TO service_role;
 
 
--- ── 7. Fotos y cambios en vivo ──────────────────────────────────────────────────────────
+-- ── 8. Fotos y cambios en vivo ──────────────────────────────────────────────────────────
 
 UPDATE storage.buckets
 SET file_size_limit = 2097152, allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp']
@@ -518,24 +569,6 @@ BEGIN
     EXECUTE format('ALTER PUBLICATION supabase_realtime DROP TABLE public.%I', t);
   END LOOP;
 END $$;
-
-
--- ── 8. Datos que quedaron de antes ──────────────────────────────────────────────────────
-
--- Un lugar nuevo nacía con 4,5 estrellas y 10 reseñas que nadie escribió.
-ALTER TABLE public.estacionamientos ALTER rating SET DEFAULT 0, ALTER reviews_count SET DEFAULT 0;
-UPDATE public.estacionamientos e SET rating = verdad.nota, reviews_count = verdad.total
-FROM (
-  SELECT l.id, coalesce(round(avg(r.calificacion), 2), 0)::real AS nota, count(r.calificacion)::integer AS total
-  FROM public.estacionamientos l LEFT JOIN public.reservas r ON r.estacionamiento_id = l.id
-  GROUP BY l.id
-) AS verdad
-WHERE verdad.id = e.id AND (e.rating, e.reviews_count) IS DISTINCT FROM (verdad.nota, verdad.total);
-
-UPDATE public.conversaciones
-SET conductor_nombre = public.nombre_corto(conductor_nombre), arrendador_nombre = public.nombre_corto(arrendador_nombre)
-WHERE conductor_nombre IS DISTINCT FROM public.nombre_corto(conductor_nombre)
-   OR arrendador_nombre IS DISTINCT FROM public.nombre_corto(arrendador_nombre);
 
 COMMIT;
 
