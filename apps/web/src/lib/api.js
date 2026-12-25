@@ -112,6 +112,8 @@ export const api = {
     actualizarOcupacion: (id, occupied_spots) => pedir(MAPAS, { method: 'PATCH', body: { id, occupied_spots } }),
     actualizarEstacionamiento: (id, datos) => pedir(MAPAS, { method: 'PATCH', body: { action: 'updateFull', id, ...datos } }),
     toggleActivar: (id) => pedir(MAPAS, { method: 'PATCH', body: { action: 'toggleActivo', id } }),
+    /** Precio por hora de los lugares cercanos: { sugerido, min, max, comparables }. */
+    sugerirPrecio: (lat, lng) => pedir(`/api/precios/sugerencia${consulta({ lat, lng })}`, PUBLICA),
     /** Aparta una plaza por 5 minutos mientras se termina la reserva. */
     retener: (estacionamiento_id, spot_label) => pedir(RETENCIONES, { method: 'POST', body: { estacionamiento_id, spot_label } }),
     soltar: (lockId) => pedir(`${RETENCIONES}${consulta({ lockId })}`, { method: 'DELETE' }),

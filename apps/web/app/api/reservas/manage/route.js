@@ -89,7 +89,7 @@ export async function GET(request) {
       .order('fecha_inicio', { ascending: false, nullsFirst: false });
     if (error) return serverError(request, error, { data: [] });
 
-    const reservas = await conEstadoDePago(bd, data);
+    const reservas = await conEstadoDePago(bd, data, recibidas);
     return NextResponse.json({
       success: true,
       scope,

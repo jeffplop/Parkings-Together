@@ -2,6 +2,8 @@
 
 import { supabase } from '@parkings/supabase-db';
 
+const carpetaPublica = (deposito) => supabase.storage.from(deposito).getPublicUrl('').data.publicUrl;
+
 const ILEGIBLE = 'No pudimos leer esa foto. Prueba con un archivo JPG, PNG o WebP.';
 
 /**
@@ -42,4 +44,13 @@ export async function subirFoto(deposito, usuarioId, archivo, lado = 1600) {
   const { error } = await supabase.storage.from(deposito).upload(ruta, foto, { contentType: 'image/jpeg', cacheControl: '31536000' });
   if (error) throw new Error('No pudimos subir la foto. Revisa tu conexión e inténtalo de nuevo.');
   return supabase.storage.from(deposito).getPublicUrl(ruta).data.publicUrl;
+}
+
+/** Borra fotos que la persona quitó, para que no sigan públicas. Si falla, solo queda registrado. */
+export async function borrarFotos(deposito, direcciones) {
+  const carpeta = carpetaPublica(deposito);
+  const rutas = direcciones.filter((d) => d.startsWith(carpeta)).map((d) => decodeURIComponent(d.slice(carpeta.length).split('?')[0]).replace(/^\//, ''));
+  if (rutas.length === 0) return;
+  const { error } = await supabase.storage.from(deposito).remove(rutas);
+  if (error) console.error('[imagen] no se borró:', error.message);
 }

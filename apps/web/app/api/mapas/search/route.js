@@ -156,7 +156,7 @@ export async function POST(request) {
     const { datos, error: invalido } = leerEstacionamiento(body, { carpetaFotos: CARPETA_FOTOS });
     if (invalido) return fallo(400, invalido);
 
-    const { data: perfil } = await db.from('perfiles').select('nombre, plan').eq('id', user.id).maybeSingle();
+    const { data: perfil } = await db.from('perfiles').select('nombre, plan, rol').eq('id', user.id).maybeSingle();
     const limite = await sobreElLimite(db, user.id, perfil?.plan);
     if (limite) return limite;
 
@@ -177,6 +177,8 @@ export async function POST(request) {
       .select()
       .single();
     if (error) return serverError(request, error);
+    // Quien publica pasa a ser anfitrión: su panel y sus planes son los de anfitrión.
+    if (perfil && perfil.rol !== 'arrendador') await db.from('perfiles').update({ rol: 'arrendador' }).eq('id', user.id);
     return NextResponse.json({ success: true, data }, { status: 201 });
   } catch (err) {
     return serverError(request, err);

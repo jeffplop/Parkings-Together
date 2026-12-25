@@ -1,7 +1,7 @@
 // Cómo se muestra cada estado de una reserva y de su pago.
 
 import { tiempoAproximado } from './formato';
-import { ESTADOS_ACTIVOS } from './reservas';
+import { ESTADOS_ACTIVOS, estadoVisible } from './reservas';
 
 export const ESTADOS = Object.freeze({
   pendiente: { texto: 'Por confirmar', color: '#fbbf24', icono: 'fa-clock' },
@@ -13,6 +13,19 @@ export const ESTADOS = Object.freeze({
 });
 
 export const estadoReserva = (estado) => ESTADOS[estado] ?? ESTADOS.vencida;
+
+/** Separa lo que viene (lo más próximo primero) de lo que ya pasó. */
+export function separarReservas(reservas, ahora) {
+  const vigentes = [];
+  const historial = [];
+  for (const r of reservas) (ESTADOS_ACTIVOS.includes(estadoVisible(r, ahora)) ? vigentes : historial).push(r);
+  vigentes.sort((a, b) => Date.parse(a.fecha_inicio) - Date.parse(b.fecha_inicio));
+  return { vigentes, historial };
+}
+
+/** El anfitrión tiene que aceptarla o rechazarla: ya está pagada, o se paga al llegar. */
+export const esperaConfirmacion = (reserva, ahora) =>
+  estadoVisible(reserva, ahora) === 'pendiente' && Boolean(reserva.pago || !(Number(reserva.precio_total) > 0));
 
 /** Texto del pago. `pago` y `medio` vienen de la API (ver `conEstadoDePago`). */
 export function textoPago({ pago, medio, precio_total }) {

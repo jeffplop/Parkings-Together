@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAhora } from '../../hooks/useAhora';
 import { useReservas } from '../../hooks/useReservas';
 import { useUsuario } from '../../hooks/useUsuario';
-import { ESTADOS_ACTIVOS, estadoVisible } from '../../lib/reservas';
+import { esperaConfirmacion, separarReservas } from '../../lib/estadosReserva';
 import FalloDeCarga from '../ui/FalloDeCarga';
 import ui from '../ui/ui.module.css';
 import AccionesAnfitrion from './AccionesAnfitrion';
@@ -15,18 +15,9 @@ import s from './reservas.module.css';
 
 const HISTORIAL_VISIBLE = 5;
 
-/** Separa lo que viene (lo más próximo primero) de lo que ya pasó. */
-function ordenar(reservas, ahora) {
-  const vigentes = [];
-  const historial = [];
-  for (const r of reservas) (ESTADOS_ACTIVOS.includes(estadoVisible(r, ahora)) ? vigentes : historial).push(r);
-  vigentes.sort((a, b) => Date.parse(a.fecha_inicio) - Date.parse(b.fecha_inicio));
-  return { vigentes, historial };
-}
-
 function Lista({ reservas, ahora, recibidas, usuario, abrir, onCambio }) {
   const [todo, setTodo] = useState(false);
-  const { vigentes, historial } = ordenar(reservas, ahora);
+  const { vigentes, historial } = separarReservas(reservas, ahora);
   const tarjeta = (r, destacada) => (
     <li key={r.id}>
       <TarjetaReserva reserva={r} ahora={ahora} recibida={recibidas} destacada={destacada}>
@@ -64,22 +55,26 @@ function Lista({ reservas, ahora, recibidas, usuario, abrir, onCambio }) {
   );
 }
 
-/** Reservas que la persona hizo y, si es anfitrión, las que recibió. `?ver=<id>` abre un comprobante. */
+/**
+ * Reservas que la persona hizo y, si es anfitrión, las que recibió.
+ * `?ver=<id>` abre un comprobante; `?recibidas=1` parte por las recibidas.
+ */
 export default function MisReservas() {
   const router = useRouter();
-  const abrir = useSearchParams().get('ver');
+  const params = useSearchParams();
+  const abrir = params.get('ver');
   const usuario = useUsuario();
   const ahora = useAhora();
   const hechas = useReservas(usuario?.id, 'conductor');
   const recibidas = useReservas(usuario?.id, 'arrendador');
-  const [verRecibidas, setVerRecibidas] = useState(false);
+  const [verRecibidas, setVerRecibidas] = useState(params.has('recibidas'));
 
   useEffect(() => {
     if (usuario === null) router.replace('/auth?redirectTo=/reservas');
   }, [usuario, router]);
 
   const actual = verRecibidas ? recibidas : hechas;
-  const porAtender = recibidas.reservas?.filter((r) => estadoVisible(r, ahora) === 'pendiente' && r.pago).length ?? 0;
+  const porAtender = recibidas.reservas?.filter((r) => esperaConfirmacion(r, ahora)).length ?? 0;
 
   return (
     <div className={ui.pagina}>

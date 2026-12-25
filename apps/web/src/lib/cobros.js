@@ -249,8 +249,9 @@ const LOTE = 100; // ids por consulta, para no armar una URL demasiado larga
 /**
  * Agrega a cada reserva `pago` ('pagada' | 'efectivo' | 'por_devolver' | 'devuelta' | null)
  * y `medio` ('webpay' | 'efectivo' | 'mock' | null).
+ * @param {boolean} [conComision]  Agrega `comision`, la que se descontó. Solo para el anfitrión.
  */
-export async function conEstadoDePago(bd, reservas) {
+export async function conEstadoDePago(bd, reservas, conComision = false) {
   const ids = reservas.map((r) => r.id);
   const lotes = [];
   for (let i = 0; i < ids.length; i += LOTE) lotes.push(ids.slice(i, i + LOTE));
@@ -274,7 +275,9 @@ export async function conEstadoDePago(bd, reservas) {
   for (const p of respuestas.flatMap((r) => r.data || [])) {
     const pago = estadoDe(p);
     const actual = mejor.get(p.reserva_id)?.pago ?? null;
-    if (PRIORIDAD.indexOf(pago) > PRIORIDAD.indexOf(actual)) mejor.set(p.reserva_id, { pago, medio: p.provider });
+    if (PRIORIDAD.indexOf(pago) > PRIORIDAD.indexOf(actual)) {
+      mejor.set(p.reserva_id, { pago, medio: p.provider, ...(conComision && { comision: p.metadata?.platform_fee }) });
+    }
   }
   return reservas.map((r) => ({ ...r, ...(mejor.get(r.id) ?? { pago: null, medio: null }) }));
 }

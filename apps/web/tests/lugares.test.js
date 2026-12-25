@@ -114,6 +114,12 @@ describe('publicar y editar', () => {
     expect(bd.tablas.estacionamientos.at(-1)).not.toHaveProperty('destacado');
   });
 
+  test('quien publica por primera vez pasa a ser anfitrión', async () => {
+    bd.tablas.perfiles[1].rol = 'cliente';
+    await llamar(publicar, { como: ANA, cuerpo: nuevo });
+    expect(bd.tablas.perfiles[1].rol).toBe('arrendador');
+  });
+
   test('respeta cuántos permite el plan, al publicar y al reactivar', async () => {
     for (const total of [2, 3]) expect((await llamar(publicar, { como: HUGO, cuerpo: { ...nuevo, nombre: `G${total}` } })).status).toBe(201);
     const cuarto = await llamar(publicar, { como: HUGO, cuerpo: nuevo });

@@ -1,0 +1,8 @@
+.vacio { padding: 26px 20px; border: 1px dashed rgba(148, 163, 184, 0.3); border-radius: 14px; color: #cbd5e1; text-align: center; }
+
+.filas { display: grid; gap: 10px; list-style: none; }
+.filas li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 18px; background: #0f1a2e; border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 14px; }
+.filas li > div { flex: 1 1 200px; min-width: 0; }
+.filas strong { display: block; color: #f8fafc; overflow-wrap: anywhere; }
+.filas strong a:hover { text-decoration: underline; }
+.filas span { color: #a3b1c6; font-size: 0.88rem; }
