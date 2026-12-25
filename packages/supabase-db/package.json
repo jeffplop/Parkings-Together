@@ -4,6 +4,6 @@
   "main": "index.js",
   "type": "module",
   "dependencies": {
-    "@supabase/supabase-js": "^2.x.x"
+    "@supabase/supabase-js": "^2.112.3"
   }
 }

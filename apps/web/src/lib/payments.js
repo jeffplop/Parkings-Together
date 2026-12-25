@@ -1,30 +1,13 @@
-// ════════════════════════════════════════════════════════════════════════════
-// Capa de abstracción de pagos (patrón Strategy)
-// ────────────────────────────────────────────────────────────────────────────
-// Aísla la ruta POST /api/pagos del proveedor concreto. Soporta:
-//   • 'mock'     → cobro simulado e inmediato (demos / desarrollo)
-//   • 'efectivo' → pago al llegar; queda 'pending' hasta que el arrendador cobre
-//   • 'webpay'   → registro simulado, para dejar constancia del pago en la reserva
+// Pagos que se registran sin salir del sitio (patrón Strategy). Los usa POST /api/pagos.
 //
-// Todos los proveedores devuelven un resultado uniforme:
-//   { status: 'completed' | 'pending' | 'failed', transactionId: string, raw: object }
+//   · 'efectivo'  se paga al llegar: queda 'pending' hasta que el anfitrión lo marca cobrado
+//   · 'mock'      simulado e inmediato, para demostraciones
+//   · 'webpay'    simulado. La ruta no lo acepta: un pago con tarjeta no se anota a mano
 //
-// ⚠️  IMPORTANTE — el cobro REAL con Webpay NO pasa por aquí.
+// Todos devuelven { status: 'completed' | 'pending' | 'failed', transactionId, raw }.
 //
-// Webpay Plus exige un flujo con redirección (crear transacción → el usuario paga
-// en el sitio de Transbank → vuelve al `return_url` → se confirma con *commit*),
-// que no encaja en la firma síncrona `charge() → resultado` de esta capa.
-//
-// La integración real vive en:
-//   • `src/lib/webpay.js`                  — cliente REST de Transbank (sin SDK)
-//   • `app/api/pagos/webpay/init/route.js` — crea la transacción y devuelve la URL
-//   • `app/api/pagos/webpay/return/route.js` — confirma (commit) al regresar
-//
-// Y se configura con las variables `TBK_ENV`, `TBK_COMMERCE_CODE` y `TBK_API_KEY`
-// (por defecto: ambiente de INTEGRACIÓN de Transbank con credenciales públicas de
-// prueba). Ojo: son distintas de las `TRANSBANK_*` que lee `isWebpayConfigured()`
-// más abajo, que solo gobiernan esta ruta simulada.
-// ════════════════════════════════════════════════════════════════════════════
+// El cobro con tarjeta de verdad va por otro camino, porque la persona sale al sitio de
+// Transbank y vuelve: src/lib/webpay.js y app/api/pagos/webpay. Ver docs/PAGOS.md.
 
 export const PAYMENT_PROVIDERS = Object.freeze(['mock', 'efectivo', 'webpay']);
 
@@ -59,12 +42,6 @@ async function chargeEfectivo({ amount } = {}) {
   };
 }
 
-// Registro de un pago marcado como 'webpay' desde POST /api/pagos.
-//
-// El cobro real NO ocurre aquí: Webpay exige redirección y se implementa en
-// `src/lib/webpay.js` + `app/api/pagos/webpay/{init,return}` (ver la cabecera de
-// este archivo). Esta función solo deja constancia del pago asociado a la reserva
-// cuando el flujo con redirección no se ha usado.
 async function chargeWebpay({ amount } = {}) {
   // Recibe `params` explícitamente (firma coherente con createCharge): elimina el
   // hallazgo SonarQube S930 también en este proveedor y deja trazado el monto.
