@@ -132,11 +132,11 @@ function Mensajeria() {
 
   // ── Estados de carga / no autenticado ──
   if (!authChecked) {
-    return <main style={{ minHeight: '60vh' }} />;
+    return <div style={{ minHeight: '60vh' }} />;
   }
   if (!me) {
     return (
-      <main style={S.center}>
+      <div style={S.center}>
         <div style={S.card}>
           <div style={{ fontSize: '2.5rem', color: '#3b82f6', marginBottom: 12 }}>
             <i className="fa-solid fa-comments" />
@@ -145,7 +145,7 @@ function Mensajeria() {
           <p style={{ color: '#94a3b8', margin: '0 0 20px' }}>Inicia sesión para chatear con arrendadores y conductores.</p>
           <button onClick={() => router.push('/auth')} style={S.btnPrimary}>Iniciar sesión</button>
         </div>
-      </main>
+      </div>
     );
   }
 
@@ -153,7 +153,7 @@ function Mensajeria() {
   const showThread = !isMobile || !!activeId;
 
   return (
-    <main style={S.wrap}>
+    <div style={S.wrap}>
       <div style={S.shell}>
         {/* ── Lista de conversaciones ── */}
         {showList && (
@@ -270,7 +270,7 @@ function Mensajeria() {
           </section>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 

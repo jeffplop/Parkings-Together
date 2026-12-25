@@ -3,19 +3,17 @@
 // Estacionamientos: búsqueda pública (GET) y gestión por parte de su anfitrión
 // (POST, PATCH, DELETE).
 //
-// La búsqueda nunca entrega la dirección ni el apellido del anfitrión: son casas de
-// particulares. La dirección la ve quien reservó, en /api/reservas/manage.
+// Qué se publica de cada uno lo decide src/lib/lugaresPublicos.js.
 // Las escrituras usan el JWT del usuario, para que RLS compruebe que es el dueño.
 
 import { NextResponse } from 'next/server';
 import { supabase } from '@parkings/supabase-db';
 import { regionDe } from '../../../../src/lib/comunas-chile';
-import { conCuposLibres } from '../../../../src/lib/disponibilidad';
-import { distanciaKm } from '../../../../src/lib/distancia';
 import { leerEstacionamiento } from '../../../../src/lib/estacionamientos';
 import { nombreCorto } from '../../../../src/lib/formato';
+import { buscarCerca, leerLugar, prepararLugares, publico } from '../../../../src/lib/lugaresPublicos';
 import { serverError, logSecurityEvent } from '../../../../src/lib/security';
-import { clienteConfiable, getSesion } from '../../../../src/lib/sesion';
+import { getSesion } from '../../../../src/lib/sesion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,14 +35,6 @@ function lecturaDegradada(err) {
   return NextResponse.json({ success: true, degraded: true, data: [] }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-/** Lo que puede ver cualquiera de un estacionamiento. */
-function publico(fila) {
-  const p = { ...fila };
-  delete p.direccion;
-  if (p.user_id) p.arrendador = nombreCorto(p.arrendador);
-  return p;
-}
-
 /** Número de la URL, o null si no viene o no es un número. */
 function numero(params, nombre) {
   const valor = params.get(nombre);
@@ -53,12 +43,14 @@ function numero(params, nombre) {
 }
 
 async function porId(request, id) {
-  const { data, error } = await supabase.from('estacionamientos').select('*').eq('id', Number(id) || 0).maybeSingle();
-  if (error) return serverError(request, error, { data: null });
-  if (!data) return fallo(404, 'Estacionamiento no encontrado.', { data: null });
-  if (data.activo === false) return fallo(404, 'Este estacionamiento ya no está publicado.', { data: null });
-  const [conCupos] = await conCuposLibres(clienteConfiable(supabase), [data]);
-  return exito(publico(conCupos), CACHE_PUBLICA);
+  try {
+    const lugar = await leerLugar(id);
+    if (!lugar) return fallo(404, 'Estacionamiento no encontrado.', { data: null });
+    if (lugar.activo === false) return fallo(404, 'Este estacionamiento ya no está publicado.', { data: null });
+    return exito(lugar, CACHE_PUBLICA);
+  } catch (error) {
+    return serverError(request, error, { data: null });
+  }
 }
 
 /** Todos los de un anfitrión. Los desactivados y la dirección, solo si es quien pregunta. */
@@ -87,43 +79,32 @@ export async function GET(request) {
     const [precioMin, precioMax] = [numero(params, 'precioMin'), numero(params, 'precioMax')];
     const soloPmr = params.get('pmr') === 'true';
 
-    let consulta;
+    let lista;
     if (cerca) {
-      consulta = supabase.rpc('buscar_estacionamientos_radio', {
-        p_lat: lat,
-        p_lng: lng,
-        p_radio_km: km,
-        p_q: texto,
-        p_comuna: comuna,
-        p_pmr: soloPmr || null,
-        p_precio_max: precioMax === null ? null : Math.round(precioMax),
-        p_disponible: null, // se filtra más abajo, contando también las reservas
+      const { filas, error } = await buscarCerca(lat, lng, km, {
+        texto,
+        comuna,
+        pmr: soloPmr || null,
+        precioMax: precioMax === null ? null : Math.round(precioMax),
       });
+      if (error) return lecturaDegradada(error);
+      lista = precioMin === null ? filas : filas.filter((p) => p.precio_hora === null || p.precio_hora >= precioMin);
     } else {
-      consulta = supabase.from('estacionamientos').select('*').eq('activo', true);
+      let consulta = supabase.from('estacionamientos').select('*').eq('activo', true);
       if (texto) consulta = consulta.ilike('nombre', `%${texto.replace(/[\\%_]/g, '\\$&')}%`);
       if (comuna) consulta = consulta.ilike('comuna', comuna);
       if (soloPmr) consulta = consulta.eq('es_pmr', true);
       if (precioMin !== null) consulta = consulta.gte('precio_hora', precioMin);
       if (precioMax !== null) consulta = consulta.lte('precio_hora', precioMax);
-    }
-    const { data, error } = await consulta;
-    if (error) return lecturaDegradada(error);
-
-    let lista = data ?? [];
-    if (cerca) {
-      // El radio se vuelve a aplicar aquí: hasta sql/017 la RPC compara grados con metros
-      // y devuelve todo el país. precioMin no existe como parámetro de la RPC.
-      lista = lista
-        .map((p) => ({ ...p, km: distanciaKm(lat, lng, Number(p.lat), Number(p.lng)) }))
-        .filter((p) => p.km <= km && (precioMin === null || p.precio_hora === null || p.precio_hora >= precioMin))
-        .sort((a, b) => a.km - b.km);
+      const { data, error } = await consulta;
+      if (error) return lecturaDegradada(error);
+      lista = data ?? [];
     }
     if (region) lista = lista.filter((p) => regionDe(p)?.id === region);
-    lista = await conCuposLibres(clienteConfiable(supabase), lista);
+    lista = await prepararLugares(lista);
     if (params.get('disponible') === 'true') lista = lista.filter((p) => p.libres !== 0);
 
-    return exito(lista.map(publico), CACHE_PUBLICA);
+    return exito(lista, CACHE_PUBLICA);
   } catch (err) {
     return lecturaDegradada(err);
   }

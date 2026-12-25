@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function TerminosPage() {
   return (
-    <main className="legal-wrap">
+    <div className="legal-wrap">
       <span className="legal-kicker">Legal</span>
       <h1>Términos y Condiciones</h1>
       <p className="legal-updated">Última actualización: diciembre de 2026</p>
@@ -104,6 +104,6 @@ export default function TerminosPage() {
       </p>
 
       <Link href="/" className="legal-back"><i className="fa-solid fa-arrow-left"></i> Volver al inicio</Link>
-    </main>
+    </div>
   );
 }

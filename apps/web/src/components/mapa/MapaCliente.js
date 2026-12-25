@@ -123,7 +123,7 @@ export default function MapaCliente() {
   const seAlejo = vista && radar.centro && distanciaKm(vista.lat, vista.lng, radar.centro.lat, radar.centro.lng) > vista.km * 0.3;
 
   return (
-    <main className={`pantalla-completa ${s.pagina}`}>
+    <div className={`pantalla-completa ${s.pagina}`}>
       <Suspense fallback={null}>
         <LeerDireccion onLeer={alLeer} />
       </Suspense>
@@ -184,6 +184,6 @@ export default function MapaCliente() {
       </div>
 
       {reservando && elegido && <ReservarPlaza lugar={elegido} onCerrar={() => setReservando(false)} onReservada={radar.reintentar} />}
-    </main>
+    </div>
   );
 }

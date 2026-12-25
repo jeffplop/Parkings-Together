@@ -22,6 +22,9 @@ const cspBase = construirCsp({
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Espera los metadatos antes de responder. Sin esto, un estacionamiento que no existe
+  // contestaría 200 en vez de 404, y los buscadores lo guardarían como página válida.
+  htmlLimitedBots: /.*/,
   // El web consume @parkings/supabase-db desde sus route handlers de mismo origen
   // (app/api), por lo que debe transpilar el paquete del workspace.
   transpilePackages: ["@parkings/supabase-db"],

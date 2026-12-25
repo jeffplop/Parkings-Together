@@ -37,5 +37,5 @@
 .pt-mapa .leaflet-tooltip-top::before { border-top-color: rgba(148, 163, 184, 0.35); }
 .pt-mapa .leaflet-bar a { width: 40px; height: 40px; background: #0f172a; border-color: rgba(148, 163, 184, 0.3); color: #f8fafc; line-height: 40px; }
 .pt-mapa .leaflet-bar a:hover { background: #1e293b; }
-.pt-mapa .leaflet-control-attribution { background: rgba(2, 6, 23, 0.75); color: #cbd5e1; }
+.pt-mapa .leaflet-control-attribution { font-size: 11px; background: rgba(2, 6, 23, 0.75); color: #cbd5e1; }
 .pt-mapa .leaflet-control-attribution a { color: #93c5fd; }

@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { minutosAPie, textoDistancia } from '../../lib/distancia';
 import { duracion, pesos } from '../../lib/formato';
-import { costoEstadia, disponibilidad } from '../../lib/lugares';
+import { costoEstadia, disponibilidad, ESTADIAS } from '../../lib/lugares';
 import FalloDeCarga from '../ui/FalloDeCarga';
 import { nota } from '../ui/Estrellas';
 import ui from '../ui/ui.module.css';
 import s from './mapa.module.css';
 
 const POR_PAGINA = 25;
-const ESTADIAS = [60, 120, 240, 480, 1440];
 const A_PIE_KM = 2.5;
 
 /** "a 8 min a pie" si se puede caminar; si no, la distancia. */

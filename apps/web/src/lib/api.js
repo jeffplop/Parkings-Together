@@ -90,11 +90,14 @@ const FAVORITOS = '/api/favoritos';
 const CONVERSACIONES = '/api/chat/conversaciones';
 const MENSAJES = '/api/chat/mensajes';
 const PREMIUM = '/api/premium';
+const AVISOS = '/api/avisos';
 
 const gestionar = (action, reserva_id, datos) =>
   pedir(GESTION, { method: 'PATCH', body: { action, reserva_id, ...datos } });
 
 export const api = {
+  /** Mensajes sin leer y reservas por confirmar: { mensajes, reservas }. */
+  avisos: () => pedir(AVISOS),
   mapas: {
     getMisEstacionamientos: (userId) => pedir(`${MAPAS}?userId=${userId}`),
     /** Filtros combinables: q, region, comuna, pmr, disponible, precioMin, precioMax, lat, lng, radius. */

@@ -1,102 +1,42 @@
-import './globals.css';
+import { Inter, Outfit } from 'next/font/google';
+import { Toaster } from 'react-hot-toast';
+import Analytics from '../src/components/Analytics';
 import Navbar from '../src/components/Navbar';
 import PWAInstallPrompt from '../src/components/PWAInstallPrompt';
-import Analytics from '../src/components/Analytics';
-import { Toaster } from 'react-hot-toast';
+import Pie from '../src/components/marco/Pie';
+import { NOMBRE, SITIO } from '../src/lib/sitio';
+import '../src/iconos/iconos.css';
+import './globals.css';
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://parkings-web.vercel.app';
+// Next descarga las tipografías al compilar y las sirve desde este mismo sitio.
+const texto = Inter({ subsets: ['latin'], variable: '--fuente-texto' });
+const titulos = Outfit({ subsets: ['latin'], variable: '--fuente-titulos' });
+
+const DESCRIPCION = 'Encuentra y reserva estacionamiento por hora cerca de donde vas, o arrienda el tuyo cuando no lo usas. En Chile, entre particulares.';
 
 export const metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: {
-    default: "Parkings Together | Encuentra y Comparte Estacionamientos",
-    template: "%s | Parkings Together",
-  },
-  description: "Encuentra estacionamientos cerca de ti y comienza a generar ingresos compartiendo tu plaza disponible.",
-  applicationName: "Parkings Together",
-  keywords: ["estacionamiento", "parking", "Chile", "reserva de estacionamiento", "movilidad reducida", "compartir estacionamiento"],
-  authors: [{ name: "Parkings Together" }],
-  icons: {
-    icon: [
-      { url: '/favicon.svg', type: 'image/svg+xml' },
-      { url: '/favicon.ico', sizes: 'any' },
-    ],
-    shortcut: '/favicon.svg',
-    apple: '/favicon.svg',
-  },
-  alternates: { canonical: '/' },
-  openGraph: {
-    title: "Parkings Together",
-    description: "Encuentra estacionamientos cerca de ti o publica tu plaza disponible.",
-    type: 'website',
-    locale: 'es_CL',
-    siteName: 'Parkings Together',
-    url: SITE_URL,
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: "Parkings Together",
-    description: "Encuentra estacionamientos cerca de ti o publica tu plaza disponible.",
-  },
+  metadataBase: new URL(SITIO),
+  title: { default: `${NOMBRE}: estacionamientos por hora entre particulares`, template: `%s | ${NOMBRE}` },
+  description: DESCRIPCION,
+  applicationName: NOMBRE,
+  openGraph: { type: 'website', locale: 'es_CL', siteName: NOMBRE },
+  twitter: { card: 'summary_large_image' },
 };
 
-export const viewport = {
-  themeColor: '#020617',
-  width: 'device-width',
-  initialScale: 1,
-  colorScheme: 'dark',
-};
+export const viewport = { themeColor: '#020617', colorScheme: 'dark' };
 
-const JSON_LD = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'Organization',
-      '@id': `${SITE_URL}/#organization`,
-      name: 'Parkings Together',
-      url: SITE_URL,
-      logo: `${SITE_URL}/favicon.svg`,
-      description:
-        'Plataforma chilena de estacionamientos compartidos: conecta a conductores que buscan dónde estacionar con propietarios que arriendan su plaza disponible.',
-      areaServed: { '@type': 'Country', name: 'Chile' },
-      knowsAbout: ['estacionamiento', 'parking compartido', 'reserva de estacionamiento', 'movilidad reducida'],
-    },
-    {
-      '@type': 'WebSite',
-      '@id': `${SITE_URL}/#website`,
-      url: SITE_URL,
-      name: 'Parkings Together',
-      inLanguage: 'es-CL',
-      publisher: { '@id': `${SITE_URL}/#organization` },
-    },
-    {
-      '@type': 'Service',
-      name: 'Reserva de estacionamiento entre particulares',
-      serviceType: 'Marketplace de estacionamiento compartido',
-      provider: { '@id': `${SITE_URL}/#organization` },
-      areaServed: { '@type': 'Country', name: 'Chile' },
-      audience: { '@type': 'Audience', audienceType: 'Conductores y propietarios de estacionamiento' },
-    },
-  ],
+const AVISOS = {
+  style: { background: '#1e293b', color: '#f8fafc', border: '1px solid rgba(148, 163, 184, 0.28)', borderRadius: '12px' },
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="es">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
-        />
-      </head>
+    <html lang="es-CL" className={`${texto.variable} ${titulos.variable}`}>
       <body>
-        <Toaster position="top-right" toastOptions={{ style: { background: '#1e293b', color: '#f8fafc', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px' }, success: { iconTheme: { primary: '#10b981', secondary: '#fff' } }, error: { iconTheme: { primary: '#ef4444', secondary: '#fff' } } }} />
         <Navbar />
-        {children}
+        <main id="contenido" tabIndex={-1}>{children}</main>
+        <Pie />
+        <Toaster position="top-right" containerStyle={{ top: 76 }} toastOptions={AVISOS} />
         <PWAInstallPrompt />
         <Analytics />
       </body>

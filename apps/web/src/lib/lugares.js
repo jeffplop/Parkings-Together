@@ -34,6 +34,9 @@ export function filtrarLugares(lugares, filtros) {
   });
 }
 
+/** Estadías que se ofrecen para comparar precios, en minutos. */
+export const ESTADIAS = Object.freeze([60, 120, 240, 480, 1440]);
+
 /** Lo que cuesta quedarse `minutos`, con las tarifas del lugar. */
 export const costoEstadia = (lugar, minutos) => calcTotal(0, 0, minutos, lugar);
 

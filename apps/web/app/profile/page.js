@@ -510,7 +510,7 @@ export default function ProfilePage() {
                             className="fav-btn fav-btn-del"
                             title="Quitar de favoritos"
                           >
-                            <i className="fa-solid fa-star-slash"></i>
+                            <i className="fa-solid fa-star"></i>
                           </button>
                         </div>
                       </div>
