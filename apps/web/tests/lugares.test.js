@@ -13,6 +13,8 @@ jest.mock('@parkings/supabase-db', () => {
 import { __m } from '@parkings/supabase-db';
 import { crearBd } from './apoyo/bdEnMemoria.js';
 import { llamar } from './apoyo/llamar.js';
+import { GET as sugerencia } from '../app/api/precios/sugerencia/route.js';
+import { GET as resenas } from '../app/api/resenas/route.js';
 import { DELETE as borrar, GET as buscar, PATCH as editar, POST as publicar } from '../app/api/mapas/search/route.js';
 import { distanciaKm } from '../src/lib/distancia.js';
 import { aplicarCambio, cuposLibres, disponibilidad, filtrarLugares, FILTROS_VACIOS, mejorEvaluados, ordenarLugares } from '../src/lib/lugares.js';
@@ -173,6 +175,47 @@ describe('publicar y editar', () => {
     const r = await llamar(borrar, { como: HUGO, metodo: 'DELETE', cuerpo: { ids: [1, 3, 2] } });
     expect(r.datos).toMatchObject({ softDeletedIds: [1], hardDeletedIds: [3] });
     expect(bd.tablas.estacionamientos.map((p) => [p.id, p.activo])).toEqual([[1, false], [2, true]]);
+  });
+});
+
+describe('precio sugerido', () => {
+  const sugerir = async (lat, lng) => (await llamar(sugerencia, { metodo: 'GET', query: `?${new URLSearchParams({ lat, lng })}` })).datos;
+
+  test('es la mediana de los lugares cercanos que tienen precio', async () => {
+    bd.tablas.estacionamientos = [1000, 3000, 1500, null].map((precio_hora, i) => lugar(i + 1, { precio_hora }));
+    expect(await sugerir(-33.43, -70.61)).toEqual({ success: true, comparables: 3, sugerido: 1500, min: 1000, max: 3000 });
+    expect(await sugerir(-20, -70)).toMatchObject({ comparables: 0, sugerido: 1500 });
+    expect(await sugerir('aquí', '')).toMatchObject({ success: false });
+  });
+
+  test('no sirve para averiguar dónde queda una casa', async () => {
+    const [real, publicado, borde] = [-33.4304, -33.43, 0.02698]; // 3 km, en grados
+    bd.tablas.estacionamientos = [lugar(1, { user_id: HUGO, lat: real })];
+    // Entre el borde medido desde el punto real y desde el publicado, manda el publicado.
+    expect((await sugerir(publicado + borde - 0.0001, -70.61)).comparables).toBe(1);
+    expect((await sugerir(publicado - borde - 0.0001, -70.61)).comparables).toBe(0);
+  });
+});
+
+describe('reseñas', () => {
+  const leer = (query = '') => llamar(resenas, { metodo: 'GET', query });
+
+  test('las de un lugar vienen con su resumen y nombres cortos', async () => {
+    const { datos } = await leer('?estacionamiento_id=1');
+    expect(datos.resumen).toEqual({ total: 2, promedio: 4.5, distribucion: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1 } });
+    expect(datos.data.map((r) => r.autor)).toEqual(['Ana P.', 'Usuario']);
+  });
+
+  test('la portada solo muestra las que tienen comentario, de lugares publicados', async () => {
+    bd.tablas.reservas.push({ id: 'r4', estacionamiento_id: 3, conductor_id: ANA, estado: 'completada', calificacion: 5, comentario: 'Está pausado' });
+    const { datos } = await leer();
+    expect(datos.data).toEqual([{ id: 'r2', calificacion: 5, comentario: 'Bien', autor: 'Ana P.', lugar: { id: 1, nombre: 'Lugar 1' } }]);
+  });
+
+  test('una falla de la base no se confunde con «sin reseñas»', async () => {
+    bd.fallas.push({ tabla: 'reservas', accion: 'select', error: { message: 'timeout' } });
+    expect((await leer()).status).toBe(503);
+    expect((await leer('?estacionamiento_id=abc')).status).toBe(400);
   });
 });
 

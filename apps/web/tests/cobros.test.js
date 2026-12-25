@@ -14,14 +14,14 @@ jest.mock('@parkings/supabase-db', () => {
 import { __m } from '@parkings/supabase-db';
 import { crearBd } from './apoyo/bdEnMemoria.js';
 import { crearTransbank } from './apoyo/transbankFalso.js';
-import { POST as reservar } from '../app/api/reservas/reserve/route.js';
+import { GET as cupos, POST as reservar } from '../app/api/reservas/reserve/route.js';
 import { GET as listar, PATCH as gestionar } from '../app/api/reservas/manage/route.js';
 import { GET as plazas } from '../app/api/reservas/plazas/route.js';
 import { GET as verificar } from '../app/api/reservas/verificar/route.js';
 import { GET as verPago, POST as pagar } from '../app/api/pagos/route.js';
 import { POST as iniciarWebpay } from '../app/api/pagos/webpay/init/route.js';
 import { GET as volverDeWebpay } from '../app/api/pagos/webpay/return/route.js';
-import { POST as cambiarPlan } from '../app/api/premium/route.js';
+import { GET as verPlan, POST as cambiarPlan } from '../app/api/premium/route.js';
 import { DELETE as soltar, GET as retenidas, POST as retener } from '../app/api/mapas/locks/route.js';
 
 const ANA = 'ana'; // conductora
@@ -116,6 +116,30 @@ describe('reservar', () => {
     expect(tercero.status).toBe(409);
   });
 
+  test('repetir el pedido devuelve la reserva que ya se creó', async () => {
+    const primera = await reservaDeAna();
+    const { fecha_inicio, fecha_fin } = primera;
+    const segunda = await llamar(reservar, { como: ANA, cuerpo: { parking_id: 1, spot_label: 'A1', fecha_inicio, fecha_fin } });
+    expect(segunda.datos.reserva.id).toBe(primera.id);
+    expect(bd.tablas.reservas).toHaveLength(1);
+  });
+
+  test('nadie acapara plazas: cinco por confirmar como máximo', async () => {
+    for (let i = 0; i < 5; i += 1) await reservaDeAna(horario(60 + i * 180));
+    const sexta = await llamar(reservar, { como: ANA, cuerpo: { parking_id: 1, spot_label: 'A1', ...horario(60 + 5 * 180) } });
+    expect(sexta).toMatchObject({ status: 409, datos: { error: expect.stringContaining('5 reservas por confirmar') } });
+  });
+
+  test('guarda la patente sin guiones ni espacios', async () => {
+    await reservaDeAna({ patente: 'ab-cd 12' });
+    expect(bd.tablas.reservas[0].patente_registrada).toBe('ABCD12');
+  });
+
+  test('los cupos que informa el anfitrión son públicos', async () => {
+    const r = await llamar(cupos, { metodo: 'GET', query: '?parkingId=1' });
+    expect(r.datos).toMatchObject({ available: true, spots_left: 4 });
+  });
+
   test('un lugar sin anfitrión se confirma solo', async () => {
     const r = await llamar(reservar, { como: ANA, cuerpo: { parking_id: 2, ...horario() } });
     expect(r.datos.reserva.estado).toBe('confirmada');
@@ -130,6 +154,8 @@ describe('reservar', () => {
     ['una duración que no es un número', { como: ANA, cuerpo: { parking_id: 1, duration_hours: 'mucho' } }, 400],
     ['una duración negativa', { como: ANA, cuerpo: { parking_id: 1, duration_hours: -2 } }, 400],
     ['más de 31 días', { como: ANA, cuerpo: { parking_id: 1, duration_hours: 24 * 40 } }, 400],
+    ['con más anticipación de la que da el plan', { como: ANA, cuerpo: { parking_id: 1, ...horario(8 * 24 * 60) } }, 400],
+    ['una patente que no lo parece', { como: ANA, cuerpo: { parking_id: 1, patente: 'X1' } }, 400],
   ])('rechaza %s', async (_caso, pedido, status) => {
     expect((await llamar(reservar, pedido)).status).toBe(status);
     expect(bd.tablas.reservas).toHaveLength(0);
@@ -350,6 +376,19 @@ describe('quién puede pagar, y cuánto', () => {
     expect((await llamar(pagar, { como: ANA, cuerpo: { reserva_id: reserva.id, provider: 'mock' } })).status).toBe(403);
     expect((await llamar(cambiarPlan, { como: HUGO, cuerpo: { plan: 'premium' } })).status).toBe(409);
     expect(bd.tablas.perfiles[1].plan).toBe('plus');
+  });
+
+  test('en demostración se puede cambiar de plan y volver al gratuito', async () => {
+    expect((await llamar(cambiarPlan, { como: ANA, cuerpo: { plan: 'pro', ciclo: 'anual' } })).status).toBe(200);
+    expect((await llamar(verPlan, { como: ANA, metodo: 'GET' })).datos.data).toMatchObject({ plan: 'pro', plan_ciclo: 'anual' });
+    await llamar(cambiarPlan, { como: ANA, cuerpo: { plan: 'free' } });
+    expect(bd.tablas.perfiles[0]).toMatchObject({ plan: 'free', plan_desde: null });
+  });
+
+  test('no acepta un plan inventado, ni cambios sin sesión', async () => {
+    expect((await llamar(cambiarPlan, { como: ANA, cuerpo: { plan: 'gratis-para-siempre' } })).status).toBe(400);
+    expect((await llamar(cambiarPlan, { cuerpo: { plan: 'pro' } })).status).toBe(401);
+    expect((await llamar(verPlan, { metodo: 'GET' })).status).toBe(401);
   });
 
   test('un pago con tarjeta no se puede registrar a mano', async () => {

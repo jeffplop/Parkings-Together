@@ -35,8 +35,8 @@ const fallo = (status, error) => NextResponse.json({ success: false, error }, { 
 
 export async function GET(request) {
   try {
-    const parkingId = new URL(request.url).searchParams.get('parkingId');
-    if (!parkingId) return fallo(400, 'Falta parkingId');
+    const parkingId = Number(new URL(request.url).searchParams.get('parkingId'));
+    if (!Number.isInteger(parkingId) || parkingId <= 0) return fallo(400, 'Falta parkingId.');
 
     const { data, error } = await supabase
       .from('estacionamientos')

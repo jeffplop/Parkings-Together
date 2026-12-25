@@ -18,5 +18,6 @@ export const minutosAPie = (km) => Math.max(1, Math.round((km * 1000 * 1.3) / 80
 
 /** 0.35 → "350 m"; 2.4 → "2,4 km" */
 export function textoDistancia(km) {
-  return km < 1 ? `${Math.round(km * 100) * 10} m` : `${km.toLocaleString('es-CL', { maximumFractionDigits: 1 })} km`;
+  const metros = Math.round(km * 100) * 10;
+  return metros < 1000 ? `${metros} m` : `${km.toLocaleString('es-CL', { maximumFractionDigits: 1 })} km`;
 }

@@ -6,8 +6,7 @@ module.exports = {
   transform: {
     '^.+\\.m?js$': 'babel-jest',
   },
-  testMatch: ['**/tests/**/*.circuitbreaker.test.js', '**/tests/**/*.test.js'],
-  testPathIgnorePatterns: ['/node_modules/', 'apps/web/tests/api.test.js'],
+  testMatch: ['**/tests/**/*.test.js'],
   // Excluye del Haste module map los worktrees anidados de Claude
   // (.claude/worktrees/*), que son una copia completa del repo y duplican los
   // paquetes del workspace (p.ej. @parkings/supabase-db), provocando una

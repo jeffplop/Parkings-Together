@@ -1,77 +1,49 @@
-// apps/web/app/api/precios/sugerencia/route.js
+// Archivo: apps/web/app/api/precios/sugerencia/route.js
 //
-// Sugeridor de precio para arrendadores. Mira los estacionamientos activos
-// cercanos (comparables) y propone la mediana de su precio por hora en CLP.
-// No usa IA ni servicios externos: es estadística sobre los datos propios.
+// Precio por hora sugerido para un punto: la mediana de los lugares publicados más cercanos.
+// Es estadística sobre los datos propios, sin IA ni servicios externos.
 
 import { NextResponse } from 'next/server';
-import { supabase } from '@parkings/supabase-db';
-import { clienteConfiable } from '../../../../src/lib/sesion';
-import { distanciaKm } from '../../../../src/lib/distancia';
+import { buscarCerca } from '../../../../src/lib/lugaresPublicos';
 import { rateLimit, clientIp } from '../../../../src/lib/rateLimit';
 import { serverError } from '../../../../src/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const median = (arr) => {
-  if (!arr.length) return null;
-  const s = [...arr].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
-};
+const RADIO_KM = 3;
+const MAX_COMPARABLES = 12;
+/** Punto de partida cuando no hay nada cerca con qué comparar. */
+const SIN_COMPARABLES = { sugerido: 1500, min: 1000, max: 2500 };
+
+const fallo = (status, error) => NextResponse.json({ success: false, error }, { status });
+
+function mediana(numeros) {
+  const orden = [...numeros].sort((a, b) => a - b);
+  const mitad = Math.floor(orden.length / 2);
+  return orden.length % 2 ? orden[mitad] : Math.round((orden[mitad - 1] + orden[mitad]) / 2);
+}
 
 export async function GET(request) {
-  const { ok } = rateLimit(`precio:${clientIp(request)}`, { max: 30, windowMs: 60_000 });
-  if (!ok) {
-    return NextResponse.json(
-      { success: false, error: 'Demasiadas solicitudes. Intenta en un momento.' },
-      { status: 429 },
-    );
+  if (!rateLimit(`precio:${clientIp(request)}`, { max: 30, windowMs: 60_000 }).ok) {
+    return fallo(429, 'Demasiadas solicitudes. Intenta en un momento.');
   }
-
   try {
-    const { searchParams } = new URL(request.url);
-    const lat = parseFloat(searchParams.get('lat'));
-    const lng = parseFloat(searchParams.get('lng'));
+    const params = new URL(request.url).searchParams;
+    const [lat, lng] = [parseFloat(params.get('lat')), parseFloat(params.get('lng'))];
+    if (Number.isNaN(lat) || Number.isNaN(lng)) return fallo(400, 'Faltan lat y lng.');
 
-    if (Number.isNaN(lat) || Number.isNaN(lng)) {
-      return NextResponse.json({ success: false, error: 'Faltan lat/lng.' }, { status: 400 });
-    }
-
-    // Comparables: estacionamientos activos con precio, dentro de ~3 km.
-    const { data, error } = await clienteConfiable(supabase)
-      .from('estacionamientos')
-      .select('lat, lng, precio_hora')
-      .eq('activo', true);
+    // `buscarCerca` mide desde el punto aproximado que se publica. Con el real, bastaría mover
+    // el punto y mirar cuándo cambia la cuenta para saber dónde queda cada casa.
+    const { filas, error } = await buscarCerca(lat, lng, RADIO_KM);
     if (error) return serverError(request, error);
+    const precios = filas.map((p) => Math.round(p.precio_hora)).filter((precio) => precio > 0).slice(0, MAX_COMPARABLES);
 
-    const precios = (data || [])
-      .filter((p) => p.precio_hora != null && Number(p.precio_hora) > 0)
-      .map((p) => ({
-        precio: Math.round(Number(p.precio_hora)),
-        dist: distanciaKm(lat, lng, Number(p.lat), Number(p.lng)),
-      }))
-      .filter((p) => p.dist <= 3)
-      .sort((a, b) => a.dist - b.dist)
-      .slice(0, 12)
-      .map((p) => p.precio);
-
-    const med = median(precios);
-
-    return NextResponse.json(
-      {
-        success: true,
-        sugerido: med ?? 1500,
-        min: precios.length ? Math.min(...precios) : 1000,
-        max: precios.length ? Math.max(...precios) : 2500,
-        razon: precios.length
-          ? `Basado en ${precios.length} estacionamiento(s) cercano(s) (mediana $${med}/h).`
-          : 'No hay comparables cercanos; sugerencia base para la zona.',
-        comparables: precios.length,
-      },
-      { status: 200 },
-    );
+    return NextResponse.json({
+      success: true,
+      comparables: precios.length,
+      ...(precios.length ? { sugerido: mediana(precios), min: Math.min(...precios), max: Math.max(...precios) } : SIN_COMPARABLES),
+    });
   } catch (err) {
     return serverError(request, err);
   }

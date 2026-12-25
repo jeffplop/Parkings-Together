@@ -6,8 +6,7 @@
     "dev": "next dev -p 3000",
     "build": "next build && node scripts/csp-estatica.mjs",
     "start": "next start",
-    "test": "node --test tests/api.test.js",
-    "test:unit": "jest",
+    "test": "jest --config ../../jest.config.js apps/web/tests",
     "lint": "eslint .",
     "test:e2e": "playwright test",
     "iconos": "node scripts/iconos.mjs"

@@ -34,9 +34,14 @@ async function consultar(ruta, parametros) {
   return res.json();
 }
 
-/** Comuna de una respuesta: el primer campo que sea una comuna de Chile. */
-function comunaDe(a = {}) {
-  return [a.municipality, a.city, a.town, a.city_district, a.suburb, a.village, a.county].map(nombreDeComuna).find(Boolean) ?? null;
+/**
+ * Comuna de una respuesta. En el Gran Santiago `city` suele decir "Santiago" y la comuna viene
+ * en `suburb`. En el resto del país `suburb` es un barrio, que puede llamarse igual que una
+ * comuna de otra región: ahí manda la ciudad.
+ */
+function comunaDe({ municipality, city, town, city_district: distrito, suburb, village, county } = {}) {
+  const campos = [municipality, city, town, distrito, suburb, village, county];
+  return (city === 'Santiago' ? [suburb, ...campos] : campos).map(nombreDeComuna).find(Boolean) ?? null;
 }
 
 /** Lugares de Chile que coinciden con el texto. */

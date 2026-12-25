@@ -174,7 +174,7 @@ paths:
           description: Sugerencia. `comparables` es 0 si no hay otros cerca.
           content:
             application/json:
-              example: { success: true, sugerido: 1500, min: 1000, max: 2500, comparables: 6, razon: 'Basado en 6 estacionamiento(s) cercano(s) (mediana $1500/h).' }
+              example: { success: true, comparables: 6, sugerido: 1500, min: 1000, max: 2500 }
         '400': { $ref: '#/components/responses/DatosInvalidos' }
         '429': { $ref: '#/components/responses/MuchosIntentos' }
 
