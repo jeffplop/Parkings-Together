@@ -14,7 +14,7 @@ src/
   components/<área>   inicio, mapa, lugar, reserva, reservas, panel, cuenta, mensajes…
   hooks               Datos con estado: useReservas, useMapRadar, usePerfil…
   lib                 Reglas y cálculos, sin interfaz. Es lo que cubren las pruebas
-  iconos, estilos     Íconos propios y la paleta (app/globals.css)
+  iconos, letras      Íconos y tipografías propios. La paleta está en app/globals.css
 tests/                Pruebas de lógica y de la API (Jest)
 e2e/                  Pruebas en navegador (Playwright)
 ```

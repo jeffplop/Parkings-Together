@@ -30,8 +30,8 @@ versionado de [SemVer](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE`.
   de toda la estadía y los minutos a pie. Los filtros y el destino quedan en la dirección de la página.
 - **Reservar una plaza concreta**, para ahora o para otro día, con el total a la vista en cada paso. La
   plaza elegida queda apartada cinco minutos.
-- **Pagar con Webpay o en efectivo al llegar.** El pago queda ligado a su reserva, y al cancelar se pide
-  la devolución a Transbank.
+- **Pagar con Webpay o en efectivo al llegar.** El pago queda ligado a su reserva. Si ella cambia
+  mientras se paga, no se cobra o se devuelve; y al cancelar se pide la devolución a Transbank.
 - **Comprobante con código QR**, que se puede agregar al calendario, compartir o imprimir. Al
   escanearlo, el anfitrión registra la llegada, la salida y el pago en efectivo.
 - **Panel para conducir y para arrendar con la misma cuenta**, con ingresos por mes, reservas por
@@ -39,11 +39,12 @@ versionado de [SemVer](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE`.
 - **Ficha pública de cada estacionamiento**, con su título, imagen y datos para los buscadores.
 - Precio sugerido según los lugares cercanos, límites por plan, nivel e insignias del conductor,
   respuestas rápidas en el chat y recuperación de contraseña.
+- La hora del estacionamiento, además de la del dispositivo, cuando no son la misma.
 - **Privacidad:** descarga de los datos propios, cierre de cuenta, consentimiento con fecha, política de
   privacidad, términos de uso y medición solo con permiso.
 - Mapa del sitio, `robots.txt` y `llms.txt`.
 - **Pruebas:** la base de datos en un PostgreSQL local (`npm run test:sql`), los recorridos completos y
-  la accesibilidad en Chrome (`npm run test:e2e -w web`), y 235 pruebas más de lógica y de la API.
+  la accesibilidad en Chrome (`npm run test:e2e -w web`), y 266 pruebas más de lógica y de la API.
 - `docs/OPERACION.md`: publicar, volver atrás, cambiar claves y qué falta para cobrar de verdad.
 
 ### Cambiado

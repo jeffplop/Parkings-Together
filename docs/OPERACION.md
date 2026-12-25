@@ -34,8 +34,9 @@ sin 017.
    y `/auth/nueva-clave`, con el dominio delante. Sin eso, el correo para recuperar la contraseña
    lleva a la portada.
 3. Publica la web con el merge a `master` y prueba que puedas entrar y ver tus reservas.
-4. Respalda la base y ejecuta [`sql/017`](../sql/017_reglas_en_la_base.sql). Todas las reglas que
-   lista al final deben decir «sí». Crea una reserva de prueba y cancélala.
+4. Respalda la base. Ejecuta [`sql/017_antes`](../sql/017_antes.sql): si no devuelve filas, ejecuta
+   [`sql/017`](../sql/017_reglas_en_la_base.sql). Todas las reglas que lista al final deben decir
+   «sí». Crea una reserva de prueba y cancélala.
 5. Ejecuta [`sql/018`](../sql/018_postgis_fuera_de_public.sql) a una hora con poco uso. Busca por
    cercanía en el mapa.
 
@@ -72,7 +73,7 @@ El procedimiento oficial está en [Rotate a leaked API key](https://supabase.com
 
 | Cuándo | Qué |
 | --- | --- |
-| Cada día, si se cobra de verdad | [Devoluciones pendientes](PAGOS.md#devoluciones) |
+| Cada día, si se cobra de verdad | [Devoluciones pendientes y pagos sin respuesta](PAGOS.md#lo-que-hay-que-revisar-cada-día) |
 | Cada semana | Un [respaldo de la base](https://supabase.com/docs/guides/platform/backups): el plan gratuito no los hace |
 | Cada semana | Los errores en Vercel → Logs, y Supabase → Advisors |
 | Cada mes | Los pull requests de Dependabot. Next y React se actualizan juntos y a mano |
@@ -91,7 +92,7 @@ Nunca ejecutes `npm audit fix`: baja de versión herramientas y deja más vulner
 | El correo de recuperación lleva a la portada | Falta la dirección en Redirect URLs | Ver el paso 2 de arriba |
 | El mapa sale sin calles | El proveedor falla, o se cambió sin volver a publicar | La lista de sitios permitidos se fija al compilar |
 | La consola dice «Content Security Policy» | Algo carga desde un sitio que no está permitido | [ADR 0003](adr/0003-csp-huellas-y-nonce.md) |
-| Un pago dice «Webpay todavía no responde» | Transbank no contestó | Se le vuelve a preguntar al abrir las reservas. Si sigue igual, buscar la orden en el portal de Transbank |
+| Un pago dice «Webpay todavía no responde» | Transbank no contestó | Se le vuelve a preguntar al abrir las reservas. Si sigue igual, [buscar la orden en su portal](PAGOS.md#lo-que-hay-que-revisar-cada-día) |
 
 ## Google Analytics
 
