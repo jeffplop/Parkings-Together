@@ -3,13 +3,10 @@
 
 import { supabase } from '@parkings/supabase-db';
 import { conCuposLibres } from './disponibilidad';
-import { distanciaKm } from './distancia';
+import { distanciaKm, radioEnLaBase } from './distancia';
 import { publico } from './lugares';
 import { conNotaReal } from './resenas';
 import { clienteConfiable } from './sesion';
-
-/** Holgura para buscar en la base: el punto que se publica puede quedar a 100 m del real. */
-const HOLGURA_KM = 0.1;
 
 /** Filas listas para mostrar: sin datos privados, con cupos de ahora y su nota real. */
 export async function prepararLugares(filas) {
@@ -34,7 +31,7 @@ export async function buscarCerca(lat, lng, km, { texto = null, comuna = null, p
   const { data, error } = await clienteConfiable(supabase).rpc('buscar_estacionamientos_radio', {
     p_lat: lat,
     p_lng: lng,
-    p_radio_km: km + HOLGURA_KM,
+    p_radio_km: radioEnLaBase(km),
     p_q: texto,
     p_comuna: comuna,
     p_pmr: pmr,

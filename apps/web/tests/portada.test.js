@@ -39,8 +39,8 @@ test('llms.txt dice lo mismo que la portada', () => {
 test('las últimas opiniones incluyen las malas y no muestran el apellido', async () => {
   const { status, datos } = await llamar(resenas, { metodo: 'GET' });
   expect(status).toBe(200);
-  expect(datos.data.map((o) => [o.id, o.calificacion])).toEqual([[5, 5], [2, 5], [1, 2]]);
-  expect(datos.data[0]).toEqual({ id: 5, calificacion: 5, comentario: 'Opinión 5', autor: 'Ana P.', lugar: { id: 1, nombre: 'Patio' } });
+  expect(datos.data.map((o) => [o.comentario, o.calificacion])).toEqual([['Opinión 5', 5], ['Opinión 2', 5], ['Opinión 1', 2]]);
+  expect(datos.data[0]).toEqual({ id: expect.stringMatching(/^[0-9a-f]{32}$/), calificacion: 5, comentario: 'Opinión 5', autor: 'Ana P.', lugar: { id: 1, nombre: 'Patio' } });
 });
 
 test('el mapa del sitio lista las fichas publicadas y sale aunque falle la base', async () => {

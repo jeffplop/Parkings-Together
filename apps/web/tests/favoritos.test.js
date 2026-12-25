@@ -1,6 +1,6 @@
 jest.mock('@parkings/supabase-db', () => {
   const m = { bd: null };
-  return { __m: m, getSupabaseWithToken: (token) => m.bd.como(token) };
+  return { __m: m, getSupabaseWithToken: (token) => m.bd.como(token), getServiceSupabase: () => m.bd.servicio() };
 });
 
 import { __m } from '@parkings/supabase-db';
@@ -12,6 +12,7 @@ const [ANA, EVA] = ['ana', 'eva'];
 let bd;
 
 beforeEach(() => {
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'clave-de-prueba';
   bd = crearBd({ estacionamientos: [{ id: 1, nombre: 'Casa', precio_hora: 1500, direccion: 'Calle Falsa 123' }, { id: 2, nombre: 'Patio' }] });
   __m.bd = bd;
   jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -35,6 +36,12 @@ test('cada persona ve y quita solo los suyos, sin la dirección del lugar', asyn
   expect(JSON.stringify(favorito)).not.toMatch(/Calle Falsa/);
   await llamar(quitar, { como: ANA, metodo: 'DELETE', cuerpo: { estacionamiento_id: 1 } });
   expect([await ver(ANA), await ver(EVA)].map((lista) => lista.length)).toEqual([0, 1]);
+});
+
+test('un favorito que se dejó de publicar conserva su nombre', async () => {
+  await marcar(ANA, 1);
+  bd.tablas.estacionamientos[0].activo = false;
+  expect(await ver(ANA)).toMatchObject([{ estacionamiento: { nombre: 'Casa', activo: false } }]);
 });
 
 test('explica qué falta', async () => {

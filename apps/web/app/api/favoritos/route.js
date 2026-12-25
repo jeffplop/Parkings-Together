@@ -1,13 +1,14 @@
 // Archivo: apps/web/app/api/favoritos/route.js
 //
-// Favoritos de quien tiene la sesión iniciada. RLS limita todo a sus propias filas.
-//  - GET                              con los datos de cada estacionamiento
+// Favoritos de quien tiene la sesión iniciada. RLS limita lo que escribe a sus propias filas.
+//  - GET                              con los datos de cada estacionamiento, también de los
+//                                     que dejaron de publicarse: por eso no lee con la sesión
 //  - POST   { estacionamiento_id }    agrega (repetirlo no da error)
 //  - DELETE { estacionamiento_id }    quita
 
 import { NextResponse } from 'next/server';
 import { serverError } from '../../../src/lib/security';
-import { getSesion } from '../../../src/lib/sesion';
+import { clienteConfiable, getSesion } from '../../../src/lib/sesion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,8 +36,8 @@ async function conSesion(request, accion, conCuerpo = true) {
 export async function GET(request) {
   return conSesion(
     request,
-    async ({ db }) => {
-      const { data, error } = await db.from('favoritos').select(CAMPOS).order('created_at', { ascending: false });
+    async ({ db, user }) => {
+      const { data, error } = await clienteConfiable(db).from('favoritos').select(CAMPOS).eq('user_id', user.id).order('created_at', { ascending: false });
       if (error) return serverError(request, error, { data: [] });
       return NextResponse.json({ success: true, data });
     },

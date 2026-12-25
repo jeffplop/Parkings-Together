@@ -23,7 +23,7 @@ const DATOS = [
   ['Contraseña', 'Entrar a tu cuenta.', 'Nadie. Se guarda de una forma que no permite leerla, ni a nosotros.'],
   ['Teléfono, si lo agregas', 'Llamarte si hay un problema con una reserva.', 'Solo nosotros.'],
   ['Foto de perfil, si la subes', 'Acompañar tus reseñas.', 'Cualquiera que las lea.'],
-  ['Que necesitas plazas accesibles, si lo marcas', 'Mostrarte primero esas plazas.', 'Solo nosotros. Puede decir algo de tu salud: lo guardas si quieres y lo quitas cuando quieras.'],
+  ['Que necesitas plazas accesibles, si lo marcas', 'Mostrarte solo esas plazas al abrir el mapa.', 'Solo nosotros. Puede decir algo de tu salud: lo guardas si quieres y lo quitas cuando quieras.'],
   ['Vehículo y patente, si los agregas', 'Que el anfitrión reconozca tu auto.', 'El anfitrión de cada reserva donde los indicas.'],
   ['Estacionamientos que publicas', 'Que otros los encuentren y los reserven.', 'Cualquiera ve las fotos, el precio, la comuna y un punto a menos de 100 metros. La dirección, solo quien tiene una reserva confirmada.'],
   ['Reservas', 'Guardar tu plaza y resolver problemas.', 'Tú y la otra persona de la reserva. Quien lea tu código QR ve el horario, la plaza y el pago, sin tu nombre.'],
@@ -37,7 +37,7 @@ const PROVEEDORES = [
   ['Vercel', 'Aloja el sitio, en Estados Unidos. Registra la dirección IP y la página de cada visita para operarlo y protegerlo.'],
   ['Transbank', 'Cobra los pagos con tarjeta en su propia página.'],
   ['Esri', 'Entrega las imágenes del mapa. Tu navegador se las pide directamente, así que ve tu dirección IP y la zona que miras.'],
-  ['geojs.io e ipwho.is', 'Estiman tu ciudad por tu dirección IP, solo si no compartes tu ubicación.'],
+  ['geojs.io e ipwho.is', 'Estiman tu ciudad por tu dirección IP, si no compartes tu ubicación o tu dispositivo tarda en darla.'],
   ['OpenStreetMap', 'Convierte una dirección en un punto del mapa. Le pregunta nuestro servidor, sin decirle quién eres.'],
 ];
 
@@ -48,7 +48,7 @@ const SECCIONES = [
     'ubicacion',
     'Tu ubicación',
     <div key="u">
-      <p>El mapa te pide permiso para usar el GPS. Si no lo das, estima tu ciudad por tu dirección IP. En los dos casos puedes escribir a dónde vas y buscar igual.</p>
+      <p>El mapa te pide permiso para usar el GPS. Si no lo das, o tarda, estima tu ciudad por tu dirección IP. En los dos casos puedes escribir a dónde vas y buscar igual.</p>
       <p>El mapa le manda a nuestro servidor el punto que estás mirando, para responder con lo que hay cerca. No lo guardamos en la base de datos ni lo asociamos a tu cuenta.</p>
     </div>,
   ],

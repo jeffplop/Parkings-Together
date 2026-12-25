@@ -30,7 +30,8 @@ export async function GET(request) {
     const ventana = validarVentanaReserva(inicio, fin);
     if (!ventana.ok) return fallo(400, ventana.error);
 
-    const { data: estacionamiento, error } = await supabase
+    const bd = clienteConfiable(supabase);
+    const { data: estacionamiento, error } = await bd
       .from('estacionamientos')
       .select('id, total_spots, occupied_spots, es_pmr')
       .eq('id', id)
@@ -38,7 +39,6 @@ export async function GET(request) {
     if (error) return serverError(request, error);
     if (!estacionamiento) return fallo(404, 'Estacionamiento no encontrado.');
 
-    const bd = clienteConfiable(supabase);
     const [sesion] = await Promise.all([getSesion(request), liberarImpagas(bd, 'estacionamiento_id', [id])]);
     const plazas = await plazasEnHorario(bd, estacionamiento, { inicio, fin, usuario: sesion?.user.id });
 

@@ -2,6 +2,7 @@
 // la base al calificar. Se leen con la función `obtener_resenas`, que no necesita la clave
 // de servicio.
 
+import { createHash } from 'node:crypto';
 import { supabase } from '@parkings/supabase-db';
 import { nombreCorto } from './formato';
 import { clienteConfiable } from './sesion';
@@ -10,13 +11,16 @@ const ULTIMAS = 3;
 
 export const SIN_RESENAS = Object.freeze({ total: 0, promedio: 0, distribucion: Object.freeze({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }) });
 
+/** El id de la reserva abre su comprobante (es lo que lleva el QR): hacia afuera va otro. */
+const idPublico = (reservaId) => createHash('sha256').update(String(reservaId)).digest('hex').slice(0, 32);
+
 /** Lanza el error si la base no responde: "no hay reseñas" y "falló" son cosas distintas. */
 export async function leerResenas(estacionamientoId) {
   const { data: filas, error } = await supabase.rpc('obtener_resenas', { p_estacionamiento_id: estacionamientoId });
   if (error) throw error;
 
   const resenas = (filas ?? []).map((r) => ({
-    id: r.id,
+    id: idPublico(r.id),
     calificacion: r.calificacion,
     comentario: r.comentario,
     review_photo_url: r.review_photo_url,
@@ -48,7 +52,7 @@ export async function leerUltimas() {
   const { data: autores } = await bd.from('perfiles').select('id, nombre, apellido').in('id', ultimas.map((r) => r.conductor_id));
   return ultimas.map(({ id, calificacion, comentario, conductor_id: autor, estacionamiento: lugar }) => {
     const { nombre, apellido } = autores?.find((p) => p.id === autor) ?? {};
-    return { id, calificacion, comentario, autor: nombreCorto(nombre, apellido), lugar: { id: lugar.id, nombre: lugar.nombre } };
+    return { id: idPublico(id), calificacion, comentario, autor: nombreCorto(nombre, apellido), lugar: { id: lugar.id, nombre: lugar.nombre } };
   });
 }
 

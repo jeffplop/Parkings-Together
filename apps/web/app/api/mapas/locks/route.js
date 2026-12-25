@@ -52,7 +52,10 @@ export async function POST(request) {
     const id = enteroPositivo(estacionamiento_id);
     if (!id || !spot_label) return fallo(400, 'Faltan campos.');
 
-    const { data: estacionamiento } = await sesion.db
+    // Hay que borrar retenciones vencidas de otras personas: con el cliente del usuario
+    // RLS lo impedía y una plaza podía quedar bloqueada para siempre.
+    const bd = clienteConfiable(sesion.db);
+    const { data: estacionamiento } = await bd
       .from('estacionamientos')
       .select('total_spots, es_pmr')
       .eq('id', id)
@@ -60,9 +63,6 @@ export async function POST(request) {
     if (!estacionamiento) return fallo(404, 'Estacionamiento no encontrado.');
     if (!plazasDe(estacionamiento).some((p) => p.etiqueta === spot_label)) return fallo(400, 'Esa plaza no existe.');
 
-    // Hay que borrar retenciones vencidas de otras personas: con el cliente del usuario
-    // RLS lo impedía y una plaza podía quedar bloqueada para siempre.
-    const bd = clienteConfiable(sesion.db);
     const ahora = new Date();
     await bd.from('spot_locks').delete().eq('estacionamiento_id', id).eq('spot_label', spot_label).lt('expires_at', ahora.toISOString());
     await bd.from('spot_locks').delete().eq('user_id', sesion.user.id);

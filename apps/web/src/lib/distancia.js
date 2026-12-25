@@ -8,6 +8,13 @@ export function distanciaKm(lat1, lng1, lat2, lng2) {
 }
 
 /**
+ * Radio que se le pide a la base para no perder nada de lo que está a menos de `km`. Ella
+ * mide sobre el elipsoide y `distanciaKm` sobre una esfera: difieren hasta 0,6 %. Además,
+ * el punto que se publica puede quedar a 100 m del real.
+ */
+export const radioEnLaBase = (km) => km * 1.01 + 0.2;
+
+/**
  * Punto a menos de 100 metros del real: tres decimales, siempre el mismo resultado. Un
  * desvío al azar distinto cada vez permitiría promediar varios y dar con el verdadero.
  */

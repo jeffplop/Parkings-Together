@@ -224,6 +224,14 @@ export async function PATCH(request) {
   }
 }
 
+/** Las fotos de un lugar que ya no existe no pueden seguir públicas. Si falla, queda registrado. */
+async function borrarFotosDe(bd, usuarioId, lugares) {
+  const suyas = lugares.flatMap((p) => p.photos ?? []).filter((f) => f.startsWith(`${CARPETA_FOTOS}${usuarioId}/`));
+  if (suyas.length === 0) return;
+  const { error } = await bd.storage.from('parking-photos').remove(suyas.map((f) => f.slice(CARPETA_FOTOS.length)));
+  if (error) console.error('[mapas] fotos sin borrar:', error.message);
+}
+
 /**
  * Elimina estacionamientos propios. Los que tienen reservas, aunque sean antiguas, solo
  * se desactivan: borrarlos dejaría a los conductores sin su historial ni sus comprobantes.
@@ -238,7 +246,7 @@ export async function DELETE(request) {
     const pedidos = Array.isArray(body.ids) ? body.ids.map(Number).filter((id) => Number.isInteger(id) && id > 0) : [];
     if (pedidos.length === 0 || pedidos.length > 100) return fallo(400, 'Se requiere un array de IDs.');
 
-    const { data: propios, error } = await db.from('estacionamientos').select('id').eq('user_id', user.id).in('id', pedidos);
+    const { data: propios, error } = await db.from('estacionamientos').select('id, photos').eq('user_id', user.id).in('id', pedidos);
     if (error) return serverError(request, error);
     const ids = propios.map((p) => p.id);
     if (ids.length === 0) return fallo(404, 'Estacionamiento no encontrado, o no es tuyo.');
@@ -257,6 +265,7 @@ export async function DELETE(request) {
     if (hardDelete.length > 0) {
       const { error: e } = await bd.from('estacionamientos').delete().in('id', hardDelete);
       if (e) return serverError(request, e);
+      await borrarFotosDe(bd, user.id, propios.filter((p) => hardDelete.includes(p.id)));
     }
 
     return NextResponse.json({

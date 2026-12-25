@@ -15,6 +15,7 @@ import { crearBd } from './apoyo/bdEnMemoria.js';
 import { llamar } from './apoyo/llamar.js';
 import { GET as sugerencia } from '../app/api/precios/sugerencia/route.js';
 import { GET as resenas } from '../app/api/resenas/route.js';
+import { GET as verificar } from '../app/api/reservas/verificar/route.js';
 import { DELETE as borrar, GET as buscar, PATCH as editar, POST as publicar } from '../app/api/mapas/search/route.js';
 import { distanciaKm } from '../src/lib/distancia.js';
 import { aplicarCambio, cuposLibres, disponibilidad, filtrarLugares, FILTROS_VACIOS, mejorEvaluados, ordenarLugares } from '../src/lib/lugares.js';
@@ -171,6 +172,14 @@ describe('publicar y editar', () => {
     expect(respuestas.map((r) => r.status)).toEqual([401, 401, 401]);
   });
 
+  test('al borrar un lugar se van sus fotos, y solo las suyas', async () => {
+    const carpeta = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/parking-photos/`;
+    bd.fotos = new Set(['hugo/entrada.jpg', 'hugo/otra.jpg', 'ana/patio.jpg'].map((f) => `parking-photos/${f}`));
+    bd.tablas.estacionamientos[2].photos = [`${carpeta}hugo/entrada.jpg`, `${carpeta}ana/patio.jpg`];
+    await llamar(borrar, { como: HUGO, metodo: 'DELETE', cuerpo: { ids: [3] } });
+    expect([...bd.fotos]).toEqual(['parking-photos/hugo/otra.jpg', 'parking-photos/ana/patio.jpg']);
+  });
+
   test('borrar uno con reservas solo lo oculta', async () => {
     const r = await llamar(borrar, { como: HUGO, metodo: 'DELETE', cuerpo: { ids: [1, 3, 2] } });
     expect(r.datos).toMatchObject({ softDeletedIds: [1], hardDeletedIds: [3] });
@@ -209,7 +218,19 @@ describe('reseñas', () => {
   test('la portada solo muestra las que tienen comentario, de lugares publicados', async () => {
     bd.tablas.reservas.push({ id: 'r4', estacionamiento_id: 3, conductor_id: ANA, estado: 'completada', calificacion: 5, comentario: 'Está pausado' });
     const { datos } = await leer();
-    expect(datos.data).toEqual([{ id: 'r2', calificacion: 5, comentario: 'Bien', autor: 'Ana P.', lugar: { id: 1, nombre: 'Lugar 1' } }]);
+    expect(datos.data).toEqual([{ id: expect.stringMatching(/^[0-9a-f]{32}$/), calificacion: 5, comentario: 'Bien', autor: 'Ana P.', lugar: { id: 1, nombre: 'Lugar 1' } }]);
+  });
+
+  test('desde una reseña no se llega al comprobante de esa reserva', async () => {
+    const reservaId = 'c0000000-0000-4000-8000-000000000001';
+    bd.tablas.reservas[1].id = reservaId;
+    const comprobante = async (id) => (await llamar(verificar, { metodo: 'GET', query: `?r=${id}` })).status;
+    expect(await comprobante(reservaId)).toBe(200);
+    for (const query of ['', '?estacionamiento_id=1']) {
+      const { datos } = await leer(query);
+      expect(JSON.stringify(datos)).not.toContain(reservaId);
+      for (const { id } of datos.data) expect(await comprobante(id.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-'))).toBe(404);
+    }
   });
 
   test('una falla de la base no se confunde con «sin reseñas»', async () => {

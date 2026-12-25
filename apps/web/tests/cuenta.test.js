@@ -38,7 +38,7 @@ beforeEach(() => {
       { id: 2, user_id: hugo, nombre: 'Casa de Hugo', activo: true, total_spots: 2 },
     ],
     reservas: [reserva('r1', 2, ana, 'completada', -100), reserva('r2', 1, hugo, 'completada', -100), reserva('r3', 2, 'eva', 'confirmada', 100)],
-    conversaciones: [{ id: 'c1', conductor_id: ana, conductor_nombre: 'Ana Pérez', arrendador_id: hugo, arrendador_nombre: 'Hugo Rojas' }],
+    conversaciones: [{ id: 'c1', conductor_id: ana, conductor_nombre: 'Ana Pérez', arrendador_id: hugo, arrendador_nombre: 'Hugo Rojas', estacionamiento_nombre: 'Casa de Hugo' }],
     mensajes: [{ id: 'm1', conversacion_id: 'c1', sender_id: ana, body: 'Hola' }, { id: 'm2', conversacion_id: 'c1', sender_id: hugo, body: 'Qué tal' }],
   });
   bd.fotos = new Set([`avatars/${ana}/a.jpg`, `parking-photos/${ana}/f.jpg`, `parking-photos/${hugo}/h.jpg`]);
@@ -68,7 +68,15 @@ test('cerrar borra lo personal y conserva sin nombre lo que también es de otros
   expect(bd.tablas.conversaciones[0]).toMatchObject({ conductor_nombre: 'Cuenta cerrada', arrendador_nombre: 'Hugo Rojas' });
   expect([...bd.fotos]).toEqual([`parking-photos/${hugo}/h.jpg`]);
 
-  // Lo de los demás no cambia.
+  // Quien cierra la cuenta también pudo ser el anfitrión: el título del anuncio puede nombrarlo.
+  expect((await cerrarComo(token(hugo))).status).toBe(409); // tiene una reserva por recibir
+  bd.tablas.reservas[2].estado = 'cancelada';
+  expect((await cerrarComo(token(hugo))).status).toBe(200);
+  expect(bd.tablas.conversaciones[0]).toMatchObject({ arrendador_nombre: 'Cuenta cerrada', estacionamiento_nombre: 'Estacionamiento retirado' });
+});
+
+test('cerrar no cambia nada de los demás', async () => {
+  await cerrarComo(token(ana));
   expect(bd.tablas.vehiculos.map((v) => v.patente)).toEqual(['ZZZZ99']);
   expect(bd.tablas.perfiles[1].nombre).toBe('Hugo Rojas');
   expect(bd.tablas.reservas[1].patente_registrada).toBe('ABCD12');

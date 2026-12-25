@@ -5,6 +5,7 @@ import { ESTADOS_ACTIVOS } from './reservas';
 
 const DEPOSITOS = ['avatars', 'parking-photos', 'review-photos'];
 const FOTOS_POR_LOTE = 100;
+const RETIRADO = 'Estacionamiento retirado';
 
 /** Resultado de una consulta. Lanza si falló, para detener el cierre antes del paso final. */
 async function hecho(consulta) {
@@ -68,7 +69,7 @@ export async function cerrarCuenta(bd, id) {
   if (vigentes > 0) return { vigentes };
 
   for (const { id: lugar, lat, lng } of lugares) {
-    const anonimo = { activo: false, nombre: 'Estacionamiento retirado', arrendador: CUENTA_CERRADA, direccion: null, descripcion: null, photos: null, lat: sector(lat), lng: sector(lng) };
+    const anonimo = { activo: false, nombre: RETIRADO, arrendador: CUENTA_CERRADA, direccion: null, descripcion: null, photos: null, lat: sector(lat), lng: sector(lng) };
     await hecho(bd.from('estacionamientos').update(anonimo).eq('id', lugar));
   }
   await Promise.all([
@@ -76,7 +77,7 @@ export async function cerrarCuenta(bd, id) {
     ...['vehiculos', 'favoritos', 'spot_locks'].map((tabla) => hecho(bd.from(tabla).delete().eq('user_id', id))),
     hecho(bd.from('reservas').update({ patente_registrada: null, review_photo_url: null }).eq('conductor_id', id)),
     hecho(bd.from('conversaciones').update({ conductor_nombre: CUENTA_CERRADA }).eq('conductor_id', id)),
-    hecho(bd.from('conversaciones').update({ arrendador_nombre: CUENTA_CERRADA }).eq('arrendador_id', id)),
+    hecho(bd.from('conversaciones').update({ arrendador_nombre: CUENTA_CERRADA, estacionamiento_nombre: RETIRADO }).eq('arrendador_id', id)),
     hecho(bd.from('perfiles').update({ nombre: CUENTA_CERRADA, apellido: null, telefono: null, avatar_url: null, empresa: null, tipo_vehiculo: null, requiere_pmr: false }).eq('id', id)),
   ]);
   // Borrado lógico: Supabase elimina el correo, la contraseña y las sesiones, y deja la fila
