@@ -8,7 +8,8 @@ export function Responsable() {
   const { nombre, rut, domicilio } = RESPONSABLE;
   return (
     <p>
-      {NOMBRE}{nombre && ` es operado por ${[nombre, rut && `RUT ${rut}`, domicilio].filter(Boolean).join(', ')}`}. Nos escribes a <Correo />.
+      {nombre && `${NOMBRE} es operado por ${[nombre, rut && `RUT ${rut}`, domicilio].filter(Boolean).join(', ')}. `}
+      Puedes escribirnos a <Correo />.
     </p>
   );
 }

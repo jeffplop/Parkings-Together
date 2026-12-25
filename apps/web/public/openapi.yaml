@@ -1,182 +1,128 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
-  title: Parkings Together — API REST
-  version: "1.1.0"
+  title: API del sitio
+  version: 2.0.0
   description: |
-    Especificación completa de los endpoints de **Parkings Together**, un marketplace
-    P2P de estacionamientos. La arquitectura sigue el patrón **BFF (Backend for
-    Frontend)**: el frontend (`apps/web`) consume rutas de **mismo origen** bajo
-    `/api/*` que orquestan la lógica y la persistencia en Supabase/PostgreSQL.
+    Las rutas que usa el sitio web. Son del mismo origen y siempre responden JSON con
+    `success`. Cuando algo falla, `error` trae un mensaje que se puede mostrar a la persona.
 
-    Además se documentan los microservicios independientes (`auth`, `ms-mapas`,
-    `ms-reservas`), cada uno desplegable por separado, que exponen el mismo dominio
-    bajo el prefijo versionado `/api/v1`.
+    **Sesión.** Las rutas con candado esperan `Authorization: Bearer <access_token>`, el que
+    entrega Supabase Auth al ingresar. Cada persona solo ve y cambia lo suyo.
 
-    **Autenticación:** las operaciones protegidas requieren un *Bearer token* JWT
-    emitido por Supabase Auth. Las políticas RLS de PostgreSQL evalúan `auth.uid()`
-    con ese token garantizando aislamiento de datos por usuario.
+    **Montos** en pesos chilenos, sin decimales. **Fechas** en ISO 8601, en UTC.
 
-    **Patrones implementados:** BFF, Saga, CQRS, Repository, Singleton, Strategy,
-    Observer, Facade.
-  contact:
-    name: Equipo Parkings Together
-  license:
-    name: Uso académico
+    Este archivo se compara con el código en `tests/openapi.test.js`: si se agrega o se quita
+    una ruta, la prueba falla hasta que se describa aquí.
 
 servers:
-  - url: http://localhost:3000
-    description: BFF / Frontend (apps/web)
+  - url: /
 
 tags:
-  - name: BFF · Auth
-    description: Registro de usuarios vía BFF (puerto 3000)
-  - name: BFF · Mapas
-    description: Estacionamientos vía rutas de mismo origen del frontend (puerto 3000)
-  - name: BFF · Reservas
-    description: Reservas vía rutas de mismo origen del frontend (puerto 3000)
-  - name: BFF · Favoritos
-    description: Favoritos del conductor (puerto 3000)
-  - name: BFF · Pagos
-    description: Registro y procesamiento de pagos (puerto 3000)
-  - name: BFF · Premium
-    description: Gestión del plan de suscripción (puerto 3000)
-  - name: BFF · Reseñas
-    description: Reseñas de estacionamientos con resumen IA (puerto 3000)
-  - name: Autenticación MS
-    description: Login vía microservicio auth (puerto 3001)
-  - name: MS Mapas
-    description: Microservicio de estacionamientos independiente (puerto 3002)
-  - name: MS Reservas
-    description: Microservicio de reservas independiente (puerto 3003)
+  - name: Lugares
+    description: Buscar estacionamientos y publicar los propios.
+  - name: Reservas
+  - name: Pagos
+  - name: Mensajes
+    description: Conversación entre conductor y anfitrión.
+  - name: Cuenta
 
 paths:
-  # ─────────────────────────── BFF · AUTH (puerto 3000) ────────────────────────
-  /api/auth/signup:
-    post:
-      tags: [BFF · Auth]
-      summary: Registrar un nuevo usuario
+  /api/mapas/search:
+    get:
+      tags: [Lugares]
+      summary: Buscar estacionamientos
       description: |
-        Crea una cuenta en Supabase Auth via service role (sin exponer la clave al
-        cliente). Valida formato de email, fuerza de contraseña (8+ chars, mayúscula,
-        minúscula, número, símbolo) y rol permitido. Rate limit: 10 registros/IP/hora.
-        Un trigger de Postgres crea automáticamente el perfil en `perfiles`.
+        Sin parámetros devuelve todos los publicados. Con `lat`, `lng` y `radius`, los de esa
+        zona, del más cercano al más lejano.
+
+        La dirección no viene nunca y el punto es aproximado (menos de 100 m). Los exactos los
+        recibe quien tiene una reserva confirmada, en `/api/reservas/manage`.
+
+        Si la base no contesta, responde 200 con la lista vacía y `degraded: true`.
+      parameters:
+        - { name: id, in: query, description: Un solo estacionamiento. `data` es un objeto., schema: { type: integer } }
+        - name: userId
+          in: query
+          description: Los de un anfitrión. Si es quien pregunta, incluye los desactivados y la ubicación exacta.
+          schema: { type: string, format: uuid }
+        - { name: lat, in: query, schema: { type: number, example: -33.4489 } }
+        - { name: lng, in: query, schema: { type: number, example: -70.6693 } }
+        - { name: radius, in: query, description: 'Kilómetros, hasta 100.', schema: { type: number, maximum: 100, example: 3 } }
+        - { name: q, in: query, description: Parte del nombre., schema: { type: string } }
+        - { name: comuna, in: query, schema: { type: string, example: Providencia } }
+        - { name: region, in: query, description: Identificador de `src/lib/comunas-chile.js`., schema: { type: string } }
+        - { name: precioMin, in: query, schema: { type: number } }
+        - { name: precioMax, in: query, schema: { type: number } }
+        - { name: pmr, in: query, description: Solo plazas para movilidad reducida., schema: { type: boolean } }
+        - { name: disponible, in: query, description: Solo con cupos ahora., schema: { type: boolean } }
+      responses:
+        '200':
+          description: Estacionamientos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  degraded: { type: boolean, description: La base no contestó. }
+                  data: { type: array, items: { $ref: '#/components/schemas/Lugar' } }
+        '404': { $ref: '#/components/responses/NoExiste' }
+    post:
+      tags: [Lugares]
+      summary: Publicar un estacionamiento
+      security: [{ sesion: [] }]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SignupRequest'
-            example:
-              email: conductor@example.com
-              password: "Pass@1234"
-              nombre: Juan
-              apellido: Pérez
-              rol: cliente
-              telefono: "+56912345678"
-              tipo_vehiculo: auto
-              patente: ABCD12
+              allOf:
+                - { $ref: '#/components/schemas/DatosDeLugar' }
+                - { required: [nombre, lat, lng] }
       responses:
-        '201':
-          description: Cuenta creada
-          content:
-            application/json:
-              example:
-                success: true
-                message: Cuenta creada exitosamente.
-                user:
-                  id: 8f1c2e3a-0000-4a11-9b22-aabbccddeeff
-                  email: conductor@example.com
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-
-  # ───────────────────────── BFF · MAPAS (puerto 3000) ─────────────────────────
-  /api/mapas/search:
-    get:
-      tags: [BFF · Mapas]
-      summary: Listar / buscar estacionamientos
-      description: |
-        Lectura pública (RLS `SELECT USING (true)`). Permite filtrar por dueño
-        (`userId`) y por cercanía geográfica (`lat`, `lng`, `radius` en km, cálculo
-        Haversine en memoria).
-      parameters:
-        - { name: userId, in: query, required: false, schema: { type: string, format: uuid }, description: Filtra por dueño del estacionamiento }
-        - { name: lat, in: query, required: false, schema: { type: number }, example: -33.4489 }
-        - { name: lng, in: query, required: false, schema: { type: number }, example: -70.6693 }
-        - { name: radius, in: query, required: false, schema: { type: number }, description: Radio en km (1..9998), example: 5 }
-      responses:
-        '200':
-          description: Lista de estacionamientos
-          content:
-            application/json:
-              example:
-                success: true
-                data:
-                  - id: 1
-                    nombre: Estacionamiento Centro
-                    arrendador: María Pérez
-                    lat: -33.4489
-                    lng: -70.6693
-                    total_spots: 10
-                    occupied_spots: 3
-                    es_pmr: false
-                    precio_hora: 1500
-                    user_id: 8f1c2e3a-0000-4a11-9b22-aabbccddeeff
-        '500':
-          $ref: '#/components/responses/ServerError'
-    post:
-      tags: [BFF · Mapas]
-      summary: Crear un estacionamiento
-      description: Requiere JWT. RLS exige rol `arrendador` y `auth.uid() = user_id`.
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/CrearEstacionamientoRequest' }
-            example:
-              nombre: Estacionamiento Centro
-              arrendador: María Pérez
-              lat: -33.4489
-              lng: -70.6693
-              totalSpots: 10
-              esPmr: false
-              userId: 8f1c2e3a-0000-4a11-9b22-aabbccddeeff
-      responses:
-        '201':
-          description: Creado
-          content:
-            application/json:
-              example:
-                success: true
-                data: { id: 1, nombre: Estacionamiento Centro, occupied_spots: 0, total_spots: 10, precio_hora: 1500 }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '201': { $ref: '#/components/responses/LugarPropio' }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403':
+          description: Llegó al máximo de publicados de su plan
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     patch:
-      tags: [BFF · Mapas]
-      summary: Actualizar la ocupación o datos de un estacionamiento
-      security: [{ bearerAuth: [] }]
+      tags: [Lugares]
+      summary: Cambiar un estacionamiento propio
+      security: [{ sesion: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ActualizarOcupacionRequest' }
-            example: { id: 1, occupied_spots: 4 }
+            schema:
+              oneOf:
+                - title: Editar
+                  allOf:
+                    - { $ref: '#/components/schemas/DatosDeLugar' }
+                    - type: object
+                      required: [id, action]
+                      properties: { id: { type: integer }, action: { const: updateFull } }
+                - title: Publicar o desactivar
+                  type: object
+                  required: [id, action]
+                  properties: { id: { type: integer }, action: { const: toggleActivo } }
+                - title: Informar plazas ocupadas
+                  type: object
+                  required: [id, occupied_spots]
+                  properties: { id: { type: integer }, occupied_spots: { type: integer, minimum: 0 } }
       responses:
-        '200':
-          description: Actualizado
-          content:
-            application/json:
-              example: { success: true, data: { id: 1, occupied_spots: 4 } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/LugarPropio' }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403':
+          description: Llegó al máximo de publicados de su plan
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '404': { $ref: '#/components/responses/NoExiste' }
     delete:
-      tags: [BFF · Mapas]
-      summary: Eliminar uno o varios estacionamientos
-      security: [{ bearerAuth: [] }]
+      tags: [Lugares]
+      summary: Eliminar estacionamientos propios
+      description: Los que tienen reservas, aunque sean antiguas, solo se desactivan.
+      security: [{ sesion: [] }]
       requestBody:
         required: true
         content:
@@ -184,51 +130,148 @@ paths:
             schema:
               type: object
               required: [ids]
-              properties:
-                ids: { type: array, items: { type: integer } }
-            example: { ids: [1, 2] }
+              properties: { ids: { type: array, minItems: 1, maxItems: 100, items: { type: integer } } }
       responses:
         '200':
-          description: Eliminados
+          description: Qué se eliminó y qué se desactivó
           content:
             application/json:
-              example: { success: true, deleted: 2 }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+              example: { success: true, hardDeleted: 1, softDeleted: 1, hardDeletedIds: [12], softDeletedIds: [7] }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '404': { $ref: '#/components/responses/NoExiste' }
 
-  /api/mapas/locks:
+  /api/mapas/geocodificar:
     get:
-      tags: [BFF · Mapas]
-      summary: Obtener locks activos de un estacionamiento
-      description: |
-        Devuelve los bloqueos temporales vigentes (5 min) para las plazas de un
-        estacionamiento. Limpia automáticamente los locks expirados antes de
-        responder. Público — no requiere autenticación.
+      tags: [Lugares]
+      summary: Buscar una dirección, o saber cuál es la de un punto
       parameters:
-        - { name: estacionamientoId, in: query, required: true, schema: { type: integer }, description: ID del estacionamiento }
+        - { name: q, in: query, description: Texto a buscar en Chile., schema: { type: string, minLength: 3, maxLength: 120, example: Costanera Center } }
+        - { name: lat, in: query, schema: { type: number } }
+        - { name: lng, in: query, schema: { type: number } }
       responses:
         '200':
-          description: Lista de locks activos
+          description: Con `q`, una lista. Con `lat` y `lng`, un objeto.
+          content:
+            application/json:
+              examples:
+                texto: { value: { success: true, data: [{ nombre: Costanera Center, detalle: 'Avenida Andrés Bello, Providencia', comuna: Providencia, lat: -33.4175, lng: -70.6066 }] } }
+                punto: { value: { success: true, data: { direccion: 'Avenida Andrés Bello 2425, Providencia', comuna: Providencia } } }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+
+  /api/precios/sugerencia:
+    get:
+      tags: [Lugares]
+      summary: Precio por hora sugerido para un punto
+      description: Mediana de hasta 12 estacionamientos publicados a menos de 3 km.
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number } }
+        - { name: lng, in: query, required: true, schema: { type: number } }
+      responses:
+        '200':
+          description: Sugerencia. `comparables` es 0 si no hay otros cerca.
+          content:
+            application/json:
+              example: { success: true, sugerido: 1500, min: 1000, max: 2500, comparables: 6, razon: 'Basado en 6 estacionamiento(s) cercano(s) (mediana $1500/h).' }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+
+  /api/resenas:
+    get:
+      tags: [Lugares]
+      summary: Reseñas de un estacionamiento, o las últimas del sitio
+      parameters:
+        - { name: estacionamiento_id, in: query, description: Sin él devuelve las 3 últimas con comentario., schema: { type: integer } }
+      responses:
+        '200':
+          description: Reseñas de reservas terminadas
           content:
             application/json:
               example:
                 success: true
-                data:
-                  - spot_label: A1
-                    user_id: 8f1c2e3a-0000-4a11-9b22-aabbccddeeff
-                    expires_at: "2026-06-16T00:10:00Z"
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '500': { $ref: '#/components/responses/ServerError' }
+                data: [{ id: 5b0c1f52-6d0e-4c43-9f0e-3f1f6f0c9a11, calificacion: 5, comentario: Fácil de encontrar., autor: Ana P., avatar_url: null, review_photo_url: null, created_at: '2026-11-02T14:00:00Z' }]
+                resumen: { total: 1, promedio: 5, distribucion: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 1 } }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+
+  /api/favoritos:
+    get:
+      tags: [Lugares]
+      summary: Favoritos de la persona
+      security: [{ sesion: [] }]
+      responses:
+        '200': { description: 'Con los datos de cada estacionamiento, del más reciente al más antiguo' }
+        '401': { $ref: '#/components/responses/SinSesion' }
     post:
-      tags: [BFF · Mapas]
-      summary: Adquirir un lock sobre una plaza
-      description: |
-        Reserva temporalmente (5 min) una plaza específica para el usuario
-        autenticado. Evita doble-reserva bajo concurrencia gracias a la
-        restricción UNIQUE de la tabla `spot_locks`. Devuelve 409 si otra
-        persona ya tiene el lock.
-      security: [{ bearerAuth: [] }]
+      tags: [Lugares]
+      summary: Guardar un favorito
+      description: Repetirlo no da error.
+      security: [{ sesion: [] }]
+      requestBody: { $ref: '#/components/requestBodies/UnLugar' }
+      responses:
+        '201': { description: Guardado }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '404': { $ref: '#/components/responses/NoExiste' }
+    delete:
+      tags: [Lugares]
+      summary: Quitar un favorito
+      security: [{ sesion: [] }]
+      requestBody: { $ref: '#/components/requestBodies/UnLugar' }
+      responses:
+        '200': { description: Quitado }
+        '401': { $ref: '#/components/responses/SinSesion' }
+
+  /api/reservas/plazas:
+    get:
+      tags: [Reservas]
+      summary: Plazas libres en un horario
+      description: Público. Nunca dice quién reservó.
+      parameters:
+        - { name: parkingId, in: query, required: true, schema: { type: integer } }
+        - { name: inicio, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: fin, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Plazas con su estado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  libres: { type: integer }
+                  total: { type: integer }
+                  plazas:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        etiqueta: { type: string, example: A1 }
+                        estado: { type: string, enum: [libre, reservada, retenida, no_disponible] }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '404': { $ref: '#/components/responses/NoExiste' }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+
+  /api/mapas/locks:
+    get:
+      tags: [Reservas]
+      summary: Plazas retenidas ahora
+      parameters:
+        - { name: estacionamientoId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Plaza y hasta cuándo
+          content:
+            application/json:
+              example: { success: true, data: [{ spot_label: A1, expires_at: '2026-12-25T15:05:00Z' }] }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+    post:
+      tags: [Reservas]
+      summary: Retener una plaza por 5 minutos
+      description: Mientras la persona completa el formulario. Al elegir otra se suelta la anterior.
+      security: [{ sesion: [] }]
       requestBody:
         required: true
         content:
@@ -236,318 +279,423 @@ paths:
             schema:
               type: object
               required: [estacionamiento_id, spot_label]
-              properties:
-                estacionamiento_id: { type: integer }
-                spot_label: { type: string, example: A1 }
+              properties: { estacionamiento_id: { type: integer }, spot_label: { type: string, example: A1 } }
       responses:
         '201':
-          description: Lock adquirido
-          content:
-            application/json:
-              example: { success: true, lockId: "uuid-del-lock" }
-        '200':
-          description: El usuario ya tenía un lock activo en esta plaza (idempotente)
-          content:
-            application/json:
-              example: { success: true, lockId: "uuid-del-lock" }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '409':
-          description: Plaza bloqueada por otro usuario
-          content:
-            application/json:
-              example: { success: false, error: "Esta plaza acaba de ser reservada por otro usuario." }
+          description: Retenida
+          content: { application/json: { example: { success: true, lockId: 0c0d7f0e-2f0b-4d57-8f0e-6d3a1c2b4e5f } } }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '404': { $ref: '#/components/responses/NoExiste' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
     delete:
-      tags: [BFF · Mapas]
-      summary: Liberar un lock
-      description: El usuario propietario libera el lock antes de que expire.
-      security: [{ bearerAuth: [] }]
+      tags: [Reservas]
+      summary: Soltar la plaza
+      security: [{ sesion: [] }]
       parameters:
         - { name: lockId, in: query, required: true, schema: { type: string, format: uuid } }
       responses:
-        '200':
-          description: Lock liberado
-          content:
-            application/json:
-              example: { success: true }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '500': { $ref: '#/components/responses/ServerError' }
+        '200': { description: Suelta }
+        '401': { $ref: '#/components/responses/SinSesion' }
 
-  # ──────────────────────── BFF · RESERVAS (puerto 3000) ───────────────────────
   /api/reservas/reserve:
     get:
-      tags: [BFF · Reservas]
-      summary: Verificar disponibilidad de un estacionamiento
+      tags: [Reservas]
+      summary: Cupos informados por el anfitrión
+      description: No cuenta las reservas. Para reservar usa `/api/reservas/plazas`.
       parameters:
         - { name: parkingId, in: query, required: true, schema: { type: integer } }
       responses:
-        '200':
-          description: Disponibilidad
-          content:
-            application/json:
-              example:
-                success: true
-                available: true
-                spots_left: 7
-                data: { id: 1, nombre: Estacionamiento Centro, occupied_spots: 3, total_spots: 10 }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '500': { $ref: '#/components/responses/ServerError' }
+        '200': { description: Cupos }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '404': { $ref: '#/components/responses/NoExiste' }
     post:
-      tags: [BFF · Reservas]
-      summary: Crear una reserva (transacción atómica)
+      tags: [Reservas]
+      summary: Reservar
       description: |
-        Requiere JWT. Invoca la RPC `reservar_estacionamiento` (SECURITY DEFINER)
-        que bloquea la fila (`FOR UPDATE`), verifica el cupo, inserta la reserva
-        e incrementa la ocupación en una única transacción PostgreSQL.
-        Implementa el patrón Saga con compensación automática ante fallo.
-      security: [{ bearerAuth: [] }]
+        Queda `pendiente` hasta que se paga con tarjeta o la confirma el anfitrión. Si no se
+        elige cómo pagar en 20 minutos, la plaza se libera. Repetir el mismo pedido devuelve la
+        reserva ya creada, con 200.
+      security: [{ sesion: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CrearReservaRequest' }
-            example: { parking_id: 1, user_id: 8f1c2e3a-0000-4a11-9b22-aabbccddeeff }
+            schema:
+              type: object
+              required: [parking_id]
+              properties:
+                parking_id: { type: integer }
+                spot_label: { type: string, description: 'Si no viene, se asigna la primera libre.', example: A1 }
+                fecha_inicio: { type: string, format: date-time, description: 'Si no viene, empieza ahora.' }
+                fecha_fin: { type: string, format: date-time }
+                duration_hours: { type: number, default: 1, description: Se usa si no viene `fecha_fin`. }
+                patente: { type: string, example: ABCD12 }
       responses:
         '201':
           description: Reserva creada
           content:
             application/json:
-              example:
-                success: true
-                reserva: { id: "uuid", estacionamiento_id: 1, conductor_id: "uuid", estado: activa }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+              schema:
+                type: object
+                properties: { success: { type: boolean }, reserva: { $ref: '#/components/schemas/Reserva' } }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403':
+          description: Es su propio estacionamiento
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '404': { $ref: '#/components/responses/NoExiste' }
         '409':
-          description: Estacionamiento lleno
-          content:
-            application/json:
-              example: { success: false, error: "Estacionamiento lleno" }
-        '500': { $ref: '#/components/responses/ServerError' }
+          description: 'La plaza no está libre, el lugar no recibe reservas o la persona ya tiene 5 por confirmar'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
 
   /api/reservas/manage:
     get:
-      tags: [BFF · Reservas]
-      summary: Listar reservas del conductor o del arrendador
-      description: |
-        Requiere JWT. El parámetro `scope` determina la vista:
-        - `conductor` (default): reservas del usuario autenticado como conductor.
-        - `arrendador`: reservas recibidas en los estacionamientos que posee el usuario.
-      security: [{ bearerAuth: [] }]
+      tags: [Reservas]
+      summary: Reservas hechas o recibidas
+      security: [{ sesion: [] }]
       parameters:
-        - { name: scope, in: query, required: false, schema: { type: string, enum: [conductor, arrendador], default: conductor } }
+        - name: scope
+          in: query
+          description: '`conductor`: las que hizo. `arrendador`: las que recibió en sus estacionamientos.'
+          schema: { type: string, enum: [conductor, arrendador], default: conductor }
       responses:
         '200':
-          description: Lista de reservas
+          description: De la más reciente a la más antigua
           content:
             application/json:
-              example:
-                success: true
-                scope: conductor
-                data:
-                  - id: "uuid"
-                    estacionamiento_id: 1
-                    conductor_id: "uuid"
-                    estado: activa
-                    fecha_inicio: "2026-06-16T10:00:00Z"
-                    precio_total: 3000
-                    estacionamiento: { id: 1, nombre: Centro, comuna: Santiago }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '500': { $ref: '#/components/responses/ServerError' }
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  scope: { type: string }
+                  estacionamientos: { type: integer, description: Cuántos tiene. Solo para `arrendador`. }
+                  data: { type: array, items: { $ref: '#/components/schemas/Reserva' } }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
     patch:
-      tags: [BFF · Reservas]
-      summary: Gestionar una reserva (confirmar / cancelar / reprogramar)
+      tags: [Reservas]
+      summary: Cambiar una reserva
       description: |
-        Requiere JWT. Acciones disponibles:
-        - `confirmar`: arrendador confirma la reserva pendiente.
-        - `cancelar`: conductor o arrendador cancela la reserva.
-        - `reprogramar`: conductor cambia `fecha_inicio` y `fecha_fin` (plan Pro).
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/GestionReservaRequest' }
-            example: { action: cancelar, reserva_id: "uuid" }
-      responses:
-        '200':
-          description: Acción ejecutada
-          content:
-            application/json:
-              example: { success: true, data: { id: "uuid", estado: cancelada } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '500': { $ref: '#/components/responses/ServerError' }
-
-  # ──────────────────────── BFF · FAVORITOS (puerto 3000) ──────────────────────
-  /api/favoritos:
-    get:
-      tags: [BFF · Favoritos]
-      summary: Listar favoritos del conductor
-      description: |
-        Requiere JWT. Devuelve los estacionamientos marcados como favoritos por
-        el usuario autenticado, ordenados por fecha de guardado descendente.
-        RLS acota por `auth.uid()`.
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200':
-          description: Lista de favoritos
-          content:
-            application/json:
-              example:
-                success: true
-                data:
-                  - id: 1
-                    created_at: "2026-06-01T15:00:00Z"
-                    estacionamiento:
-                      id: 1
-                      nombre: Estacionamiento Centro
-                      comuna: Santiago
-                      precio_hora: 1500
-                      es_pmr: false
-                      rating: 4.5
-                      lat: -33.4489
-                      lng: -70.6693
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '500': { $ref: '#/components/responses/ServerError' }
-    post:
-      tags: [BFF · Favoritos]
-      summary: Agregar un estacionamiento a favoritos
-      description: Operación idempotente (upsert). Si ya existe el favorito, lo devuelve sin duplicar.
-      security: [{ bearerAuth: [] }]
+        | `action` | Quién | Qué hace |
+        | --- | --- | --- |
+        | `confirmar` | Anfitrión | Acepta una reserva pendiente. |
+        | `llegada` | Anfitrión | El vehículo llegó: pasa a `activa`. |
+        | `cobrado` | Anfitrión | Recibió el efectivo. |
+        | `completar` | Ambos | La termina. El conductor, solo después de la hora de término. |
+        | `cancelar` | Ambos | La cancela y, si corresponde, devuelve el dinero. |
+        | `reprogramar` | Conductor | Cambia el horario. Si ya está pagada, la duración no puede cambiar. |
+        | `calificar` | Conductor | Nota de 1 a 5, con la reserva terminada. |
+      security: [{ sesion: [] }]
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [estacionamiento_id]
+              required: [action, reserva_id]
               properties:
-                estacionamiento_id: { type: integer }
-            example: { estacionamiento_id: 1 }
-      responses:
-        '201':
-          description: Favorito agregado
-          content:
-            application/json:
-              example: { success: true, data: { id: 5, user_id: "uuid", estacionamiento_id: 1 } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-    delete:
-      tags: [BFF · Favoritos]
-      summary: Eliminar un estacionamiento de favoritos
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [estacionamiento_id]
-              properties:
-                estacionamiento_id: { type: integer }
-            example: { estacionamiento_id: 1 }
+                action: { type: string, enum: [confirmar, llegada, cobrado, completar, cancelar, reprogramar, calificar] }
+                reserva_id: { type: string, format: uuid }
+                fecha_inicio: { type: string, format: date-time, description: Para `reprogramar`. }
+                fecha_fin: { type: string, format: date-time, description: Para `reprogramar`. }
+                calificacion: { type: integer, minimum: 1, maximum: 5, description: Para `calificar`. }
+                comentario: { type: string, maxLength: 500, description: Para `calificar`. }
+                review_photo_url: { type: string, format: uri, description: Para `calificar`. Una foto subida por la misma persona. }
+                editar: { type: boolean, description: Para cambiar una calificación ya hecha. }
       responses:
         '200':
-          description: Favorito eliminado
+          description: Cómo quedó
           content:
             application/json:
-              example: { success: true }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-
-  # ────────────────────────── BFF · PAGOS (puerto 3000) ────────────────────────
-  /api/pagos:
-    post:
-      tags: [BFF · Pagos]
-      summary: Registrar un pago de reserva
-      description: |
-        Requiere JWT. Delega el cobro al proveedor indicado (Strategy pattern):
-        - `mock`: siempre aprueba, sin integración real (desarrollo/demo).
-        - `efectivo`: pago en mano, registra sin cobrar.
-        - `webpay`: integración Transbank (pendiente de producción).
-
-        Validaciones de seguridad:
-        - Solo el conductor de la reserva puede pagarla.
-        - El monto debe coincidir con `reservas.precio_total` (anti-manipulación).
-        - Idempotencia: si la reserva ya tiene un pago `completed`, lo devuelve sin duplicar.
-        - Tope máximo: 10.000.000 CLP.
-      security: [{ bearerAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PagoRequest' }
-            example:
-              reserva_id: "uuid-de-la-reserva"
-              amount: 3000
-              provider: efectivo
-      responses:
-        '201':
-          description: Pago registrado
-          content:
-            application/json:
-              example:
-                success: true
-                payment: { id: "uuid", transaction_id: "TXN-123", status: completed }
-        '200':
-          description: Pago idempotente (ya existía un pago completado para esta reserva)
-          content:
-            application/json:
-              example:
-                success: true
-                payment: { id: "uuid", transaction_id: "TXN-123", status: completed }
-                idempotent: true
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  reserva: { $ref: '#/components/schemas/Reserva' }
+                  devolucion:
+                    type: string
+                    enum: [devuelta, pendiente, no_corresponde]
+                    description: Al cancelar una reserva pagada.
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
         '403':
-          description: El usuario no es el conductor de esta reserva
-          content:
-            application/json:
-              example: { success: false, error: "No puedes pagar una reserva que no es tuya." }
-        '501':
-          description: Proveedor no configurado
-          content:
-            application/json:
-              example: { success: false, error: "Proveedor webpay no está configurado en este entorno." }
-        '502':
-          description: Error del proveedor de pago externo
-          content:
-            application/json:
-              example: { success: false, error: "Error procesando el pago." }
+          description: No le corresponde a esta persona
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '404': { $ref: '#/components/responses/NoExiste' }
+        '409': { $ref: '#/components/responses/Conflicto' }
 
-  # ───────────────────────── BFF · PREMIUM (puerto 3000) ───────────────────────
+  /api/reservas/verificar:
+    get:
+      tags: [Reservas]
+      summary: Comprobar una reserva desde el código QR
+      description: Público para quien tiene el código, sin datos de la persona. Al anfitrión le agrega la patente.
+      parameters:
+        - { name: r, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Si vale, para cuándo y en qué plaza
+          content:
+            application/json:
+              example:
+                success: true
+                data: { codigo: 5B0C1F52, estado: confirmada, inicio: '2026-12-26T12:00:00Z', fin: '2026-12-26T14:00:00Z', plaza: A1, estacionamiento: Casa en Ñuñoa, comuna: Ñuñoa, precio_total: 3000, pago: pagada, medio: webpay, anfitrion: false }
+        '404': { $ref: '#/components/responses/NoExiste' }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+
+  /api/pagos:
+    get:
+      tags: [Pagos]
+      summary: Estado de un pago propio
+      description: Si quedó sin confirmar, se le vuelve a preguntar a Transbank.
+      security: [{ sesion: [] }]
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      estado: { type: string, enum: [pending, completed, failed, expired, refunded] }
+                      monto: { type: integer }
+                      proveedor: { type: string, enum: [webpay, efectivo, mock] }
+                      reserva_id: { type: string, format: uuid }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '404': { $ref: '#/components/responses/NoExiste' }
+    post:
+      tags: [Pagos]
+      summary: Elegir pago en efectivo
+      description: |
+        Queda pendiente hasta que el anfitrión lo recibe. Repetirlo devuelve el mismo pago, con
+        200. `mock` es un pago simulado: no existe cuando Webpay está en producción.
+      security: [{ sesion: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/Cobro' }
+                - { properties: { provider: { type: string, enum: [efectivo, mock] } } }
+      responses:
+        '201':
+          description: Registrado
+          content: { application/json: { example: { success: true, payment: { id: 7a1f0f55-1d1b-4f8e-9c55-0a7d9f3b2c10, transaction_id: CASH-1766664000000-4821, status: pending } } } }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403':
+          description: 'La reserva es de otra persona, o el pago simulado no está disponible'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '404': { $ref: '#/components/responses/NoExiste' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+
+  /api/pagos/webpay/init:
+    post:
+      tags: [Pagos]
+      summary: Empezar un pago con tarjeta
+      description: El navegador envía `token` como `token_ws` a `url` para ir a Webpay.
+      security: [{ sesion: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Cobro' } } }
+      responses:
+        '200':
+          description: A dónde ir
+          content: { application/json: { example: { success: true, url: 'https://webpay3gint.transbank.cl/webpayserver/initTransaction', token: 01ab… } } }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403':
+          description: La reserva es de otra persona
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '404': { $ref: '#/components/responses/NoExiste' }
+        '409':
+          description: Ya está pagada (`pagada` es true), ya no se puede pagar o cambió el precio
+          content: { application/json: { example: { success: false, error: Esta reserva ya está pagada., pagada: true } } }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+        '502':
+          description: Webpay no responde. La plaza sigue reservada.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /api/pagos/webpay/return:
+    get:
+      tags: [Pagos]
+      summary: Vuelta desde Webpay
+      description: Confirma el pago con Transbank y lleva a `/pago/resultado`. No la llama el sitio, sino el navegador al volver.
+      parameters:
+        - { name: token_ws, in: query, schema: { type: string } }
+        - { name: TBK_TOKEN, in: query, description: La persona anuló el pago., schema: { type: string } }
+        - { name: TBK_ORDEN_COMPRA, in: query, schema: { type: string } }
+      responses:
+        '303': { description: Hacia `/pago/resultado?pago=<id>` }
+    post:
+      tags: [Pagos]
+      summary: Vuelta desde Webpay, enviada como formulario
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema: { type: object, properties: { token_ws: { type: string }, TBK_TOKEN: { type: string }, TBK_ORDEN_COMPRA: { type: string } } }
+      responses:
+        '303': { description: Hacia `/pago/resultado?pago=<id>` }
+
+  /api/avisos:
+    get:
+      tags: [Mensajes]
+      summary: Números de la barra de navegación
+      security: [{ sesion: [] }]
+      responses:
+        '200':
+          description: Mensajes sin leer y reservas recibidas por confirmar
+          content: { application/json: { example: { success: true, data: { mensajes: 2, reservas: 1 } } } }
+        '401': { $ref: '#/components/responses/SinSesion' }
+
+  /api/chat/conversaciones:
+    get:
+      tags: [Mensajes]
+      summary: Conversaciones de la persona
+      security: [{ sesion: [] }]
+      responses:
+        '200':
+          description: '`unread`: lo que le falta leer. `visto`: si la otra persona leyó lo último.'
+          content:
+            application/json:
+              example:
+                success: true
+                totalUnread: 2
+                data: [{ id: 2f6d1b0a-7c55-4a0e-8d2d-5e4b3a2c1f00, estacionamiento_id: 12, estacionamiento_nombre: Casa en Ñuñoa, otro_nombre: Luis M., soy: conductor, last_message: Nos vemos., last_message_at: '2026-12-25T15:00:00Z', unread: 2, visto: true }]
+        '401': { $ref: '#/components/responses/SinSesion' }
+    post:
+      tags: [Mensajes]
+      summary: Escribir al anfitrión de un estacionamiento
+      description: Abre la conversación, o devuelve la que ya existe.
+      security: [{ sesion: [] }]
+      requestBody: { $ref: '#/components/requestBodies/UnLugar' }
+      responses:
+        '200': { description: Conversación }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+
+  /api/chat/mensajes:
+    get:
+      tags: [Mensajes]
+      summary: Últimos mensajes de una conversación
+      description: Los marca como leídos.
+      security: [{ sesion: [] }]
+      parameters:
+        - { name: conversacion_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Del más antiguo al más reciente. `me` es quien pregunta.
+          content:
+            application/json:
+              example:
+                success: true
+                me: 8f1c2e3a-0000-4a11-9b22-aabbccddeeff
+                data: [{ id: 41, sender_id: 8f1c2e3a-0000-4a11-9b22-aabbccddeeff, body: Voy llegando., created_at: '2026-12-25T15:00:00Z' }]
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+    post:
+      tags: [Mensajes]
+      summary: Enviar un mensaje
+      security: [{ sesion: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversacion_id, body]
+              properties: { conversacion_id: { type: string, format: uuid }, body: { type: string, minLength: 1, maxLength: 2000 } }
+      responses:
+        '201': { description: Enviado }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+
+  /api/auth/signup:
+    post:
+      tags: [Cuenta]
+      summary: Crear una cuenta
+      description: No inicia sesión. Después el navegador ingresa directamente con Supabase Auth.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, nombre, apellido, rol, acepta_terminos]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password, description: 'Al menos 8 caracteres, con mayúscula, minúscula, número y símbolo.' }
+                nombre: { type: string, minLength: 2, maxLength: 60 }
+                apellido: { type: string, minLength: 2, maxLength: 60 }
+                rol: { type: string, enum: [cliente, arrendador], description: Con qué empieza. Cualquier cuenta puede reservar y publicar. }
+                acepta_terminos: { type: boolean, const: true }
+                telefono: { type: string, example: '+56 9 1234 5678' }
+                empresa: { type: string, description: Solo para `arrendador`. }
+                tipo_vehiculo: { type: string, enum: [auto, moto, bicicleta, scooter], description: Solo para `cliente`. }
+                patente: { type: string, description: Solo para `cliente`. }
+      responses:
+        '201': { description: Cuenta creada }
+        '400':
+          description: '`errores` trae un mensaje por campo'
+          content: { application/json: { example: { success: false, error: Escribe un correo válido., errores: { email: Escribe un correo válido. } } } }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+
+  /api/cuenta:
+    get:
+      tags: [Cuenta]
+      summary: Descargar todos los datos propios
+      security: [{ sesion: [] }]
+      responses:
+        '200': { description: 'Cuenta, perfil, vehículos, favoritos, estacionamientos, reservas, pagos y mensajes enviados' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+    delete:
+      tags: [Cuenta]
+      summary: Cerrar la cuenta
+      description: |
+        No se puede deshacer. Borra los datos personales y las fotos. Las reservas y los pagos
+        quedan sin nombre.
+      security: [{ sesion: [] }]
+      responses:
+        '200': { description: Cerrada }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '403':
+          description: Hay que haber escrito la contraseña hace menos de 5 minutos
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '409':
+          description: Tiene reservas sin terminar
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429': { $ref: '#/components/responses/MuchosIntentos' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+
   /api/premium:
     get:
-      tags: [BFF · Premium]
-      summary: Obtener el plan actual del usuario
-      description: Devuelve `plan`, `plan_ciclo`, `plan_desde` y `rol` del perfil autenticado.
-      security: [{ bearerAuth: [] }]
+      tags: [Cuenta]
+      summary: Plan actual
+      security: [{ sesion: [] }]
       responses:
         '200':
-          description: Plan actual
-          content:
-            application/json:
-              example:
-                success: true
-                data:
-                  plan: pro
-                  plan_ciclo: mensual
-                  plan_desde: "2026-06-01T00:00:00Z"
-                  rol: cliente
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '500': { $ref: '#/components/responses/ServerError' }
+          description: Plan
+          content: { application/json: { example: { success: true, data: { plan: pro, plan_ciclo: mensual, plan_desde: '2026-12-01T12:00:00Z', rol: cliente } } } }
+        '401': { $ref: '#/components/responses/SinSesion' }
     post:
-      tags: [BFF · Premium]
-      summary: Cambiar de plan (suscripción)
-      description: |
-        Actualiza el plan del usuario vía service role (no expone clave al cliente).
-        Planes disponibles: `free`, `pro`, `premium`.
-        Ciclos: `mensual` (default) o `anual`.
-        Cancelar = cambiar a plan `free`.
-      security: [{ bearerAuth: [] }]
+      tags: [Cuenta]
+      summary: Cambiar de plan
+      description: Demostración, sin cobro. Los planes de pago dejan de estar disponibles cuando Webpay está en producción.
+      security: [{ sesion: [] }]
       requestBody:
         required: true
         content:
@@ -556,368 +704,136 @@ paths:
               type: object
               required: [plan]
               properties:
-                plan: { type: string, enum: [free, pro, premium] }
+                plan: { type: string, enum: [free, pro, plus, premium], description: '`pro` es para conducir. `plus` y `premium`, para publicar.' }
                 ciclo: { type: string, enum: [mensual, anual], default: mensual }
-            example: { plan: pro, ciclo: mensual }
       responses:
-        '200':
-          description: Plan actualizado
-          content:
-            application/json:
-              example:
-                success: true
-                data: { plan: pro, ciclo: mensual }
-                message: "¡Suscripción activada!"
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '500': { $ref: '#/components/responses/ServerError' }
-
-  # ───────────────────────── BFF · RESEÑAS (puerto 3000) ───────────────────────
-  /api/resenas:
-    get:
-      tags: [BFF · Reseñas]
-      summary: Obtener reseñas de un estacionamiento
-      description: |
-        Endpoint público. Invoca la RPC `obtener_resenas` (SECURITY DEFINER) que
-        no requiere service role. Si la RPC falla, degrada a "sin reseñas" con
-        status 200 para que la ficha del estacionamiento nunca se rompa.
-        Incluye `resumen` con total, promedio y distribución por estrella.
-      parameters:
-        - { name: estacionamiento_id, in: query, required: true, schema: { type: integer }, description: ID del estacionamiento }
-      responses:
-        '200':
-          description: Reseñas y resumen estadístico
-          content:
-            application/json:
-              example:
-                success: true
-                data:
-                  - id: 10
-                    calificacion: 5
-                    comentario: "Excelente servicio, muy limpio."
-                    created_at: "2026-05-20T12:00:00Z"
-                    perfil: { nombre: Pedro, apellido: Gómez, avatar_url: null }
-                resumen:
-                  total: 1
-                  promedio: 5.0
-                  distribucion: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 }
-        '400': { $ref: '#/components/responses/BadRequest' }
-
-  /api/resenas/resumen:
-    get:
-      tags: [BFF · Reseñas]
-      summary: Resumen inteligente de reseñas (IA)
-      description: |
-        Genera un resumen neutral de reseñas usando **Claude Haiku** (Anthropic).
-        Solo actúa si hay ≥ 3 reseñas con texto. Incluye caché en memoria por
-        `{id}:{nReseñas}` para minimizar llamadas a la IA. Rate limit: 15
-        solicitudes/IP/min solo en cache-miss.
-
-        Si no hay `ANTHROPIC_API_KEY` o hay pocas reseñas, devuelve `resumen: null`
-        con status 200 sin romper la ficha.
-      parameters:
-        - { name: estacionamiento_id, in: query, required: true, schema: { type: integer } }
-      responses:
-        '200':
-          description: Resumen IA o null si no aplica
-          content:
-            application/json:
-              examples:
-                con_resumen:
-                  summary: Resumen generado por IA
-                  value:
-                    success: true
-                    resumen: "Estacionamiento bien ubicado con buena relación precio-calidad. Los conductores destacan la facilidad de acceso."
-                    pros: ["Céntrico", "Precio justo", "Fácil acceso"]
-                    contras: ["Pocos espacios PMR"]
-                    total: 8
-                    cached: false
-                sin_resumen:
-                  summary: Sin suficientes reseñas
-                  value:
-                    success: true
-                    resumen: null
-                    motivo: pocas_resenas
-        '400': { $ref: '#/components/responses/BadRequest' }
-
-  # ──────────────────────── MICROSERVICIO AUTH (puerto 3001) ───────────────────
-  /api/v1/auth/register:
-    servers:
-      - url: http://localhost:3001
-        description: Microservicio auth
-    post:
-      tags: [Autenticación MS]
-      summary: Registrar usuario (microservicio)
-      description: Crea una cuenta en Supabase Auth. Un trigger crea el perfil asociado.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/RegisterRequest' }
-            example:
-              email: arrendador@example.com
-              password: "Pass@1234"
-              nombre: María
-              apellido: Pérez
-              rol: arrendador
-      responses:
-        '201':
-          description: Cuenta creada
-          content:
-            application/json:
-              example:
-                success: true
-                message: Cuenta creada. Revisa tu correo para confirmar.
-                user: { id: "uuid", email: arrendador@example.com, rol: arrendador }
-        '400': { $ref: '#/components/responses/BadRequest' }
-
-  /api/v1/auth/login:
-    servers:
-      - url: http://localhost:3001
-        description: Microservicio auth
-    post:
-      tags: [Autenticación MS]
-      summary: Iniciar sesión (microservicio)
-      description: Valida credenciales y devuelve el `access_token` JWT.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LoginRequest' }
-            example: { email: arrendador@example.com, password: "Pass@1234" }
-      responses:
-        '200':
-          description: Sesión iniciada
-          content:
-            application/json:
-              example:
-                success: true
-                user: { id: "uuid", email: arrendador@example.com, nombre: María }
-                access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-
-  # ─────────────────────────── MS MAPAS (puerto 3002) ──────────────────────────
-  /api/v1/search:
-    servers:
-      - url: http://localhost:3002
-        description: Microservicio ms-mapas
-    get:
-      tags: [MS Mapas]
-      summary: Listar estacionamientos (microservicio)
-      parameters:
-        - { name: userId, in: query, required: false, schema: { type: string, format: uuid } }
-      responses:
-        '200': { description: OK, content: { application/json: { example: { success: true, data: [] } } } }
-        '500': { $ref: '#/components/responses/ServerError' }
-    post:
-      tags: [MS Mapas]
-      summary: Crear estacionamiento (microservicio)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            example: { nombre: Centro, arrendador: María, lat: -33.44, lng: -70.66, totalSpots: 10, userId: "uuid" }
-      responses:
-        '201': { description: Creado, content: { application/json: { example: { success: true, data: { id: 1, occupied_spots: 0 } } } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-    patch:
-      tags: [MS Mapas]
-      summary: Actualizar ocupación (microservicio)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            example: { id: 1, occupied_spots: 4 }
-      responses:
-        '200': { description: Actualizado }
-        '400': { $ref: '#/components/responses/BadRequest' }
-    delete:
-      tags: [MS Mapas]
-      summary: Eliminar estacionamientos (microservicio)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            example: { ids: [1] }
-      responses:
-        '200': { description: Eliminados, content: { application/json: { example: { success: true, deleted: 1 } } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-
-  # ────────────────────────── MS RESERVAS (puerto 3003) ────────────────────────
-  /api/v1/reserve:
-    servers:
-      - url: http://localhost:3003
-        description: Microservicio ms-reservas
-    get:
-      tags: [MS Reservas]
-      summary: Verificar disponibilidad (microservicio)
-      parameters:
-        - { name: parkingId, in: query, required: true, schema: { type: integer } }
-      responses:
-        '200': { description: OK, content: { application/json: { example: { available: true, spots_left: 7, data: {} } } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '500': { $ref: '#/components/responses/ServerError' }
-    post:
-      tags: [MS Reservas]
-      summary: Crear reserva — patrón Saga (microservicio)
-      description: |
-        Implementa el patrón **Saga**: crea la reserva, incrementa la ocupación
-        y, si esto último falla, **compensa** borrando la reserva (rollback) para
-        mantener la integridad.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            example: { parking_id: 1, user_id: "uuid" }
-      responses:
-        '201': { description: Reserva creada, content: { application/json: { example: { success: true, reserva: { id: "uuid", estado: activa } } } } }
-        '500': { description: "Saga rechazada (lleno) o compensada (rollback)", content: { application/json: { example: { error: "El estacionamiento ya está lleno. Transacción rechazada." } } } }
+        '200': { description: Plan cambiado }
+        '400': { $ref: '#/components/responses/DatosInvalidos' }
+        '401': { $ref: '#/components/responses/SinSesion' }
+        '409':
+          description: Los planes de pago todavía no están a la venta
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
 
 components:
   securitySchemes:
-    bearerAuth:
+    sesion:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT de Supabase Auth obtenido en POST /api/v1/auth/login
+      description: El `access_token` de Supabase Auth.
+
+  requestBodies:
+    UnLugar:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [estacionamiento_id]
+            properties: { estacionamiento_id: { type: integer } }
 
   responses:
-    BadRequest:
-      description: Petición inválida (campos faltantes o formato incorrecto)
+    LugarPropio:
+      description: Cómo quedó. A su anfitrión le viene la ubicación exacta.
       content:
         application/json:
-          example: { success: false, error: "Faltan campos obligatorios." }
-    Unauthorized:
-      description: No autenticado — se requiere Bearer token
-      content:
-        application/json:
-          example: { success: false, error: "No autenticado." }
-    Forbidden:
-      description: Sin permisos (RLS rechazó la operación)
-      content:
-        application/json:
-          example: { success: false, error: "new row violates row-level security policy" }
-    TooManyRequests:
-      description: Rate limit superado
-      content:
-        application/json:
-          example: { success: false, error: "Demasiados intentos. Espera unos minutos." }
-    ServerError:
-      description: Error interno del servidor
-      content:
-        application/json:
-          example: { success: false, error: "Error interno del servidor.", data: [] }
+          schema:
+            type: object
+            properties:
+              success: { type: boolean }
+              data: { $ref: '#/components/schemas/Lugar' }
+    DatosInvalidos:
+      description: Falta un dato o no es válido
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    SinSesion:
+      description: Hay que ingresar
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NoExiste:
+      description: No existe, o no es de esta persona
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflicto:
+      description: El estado actual no lo permite
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    MuchosIntentos:
+      description: Demasiados intentos seguidos
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NoDisponible:
+      description: Un servicio del que depende no responde
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
 
   schemas:
-    LoginRequest:
+    Error:
       type: object
-      required: [email, password]
       properties:
-        email: { type: string, format: email }
-        password: { type: string, format: password }
+        success: { type: boolean, const: false }
+        error: { type: string, description: Mensaje para mostrar. }
 
-    RegisterRequest:
-      type: object
-      required: [email, password, nombre, apellido, rol]
-      properties:
-        email: { type: string, format: email }
-        password: { type: string, format: password, description: "Mínimo 8 chars, mayúscula, minúscula, número y símbolo" }
-        nombre: { type: string }
-        apellido: { type: string }
-        rol: { type: string, enum: [cliente, arrendador] }
-
-    SignupRequest:
-      type: object
-      required: [email, password, nombre, apellido, rol]
-      properties:
-        email: { type: string, format: email }
-        password: { type: string, format: password, description: "Mínimo 8 chars, mayúscula, minúscula, número y símbolo" }
-        nombre: { type: string }
-        apellido: { type: string }
-        rol: { type: string, enum: [cliente, arrendador] }
-        telefono: { type: string, example: "+56912345678" }
-        tipo_vehiculo: { type: string, example: auto }
-        patente: { type: string, example: ABCD12 }
-        empresa: { type: string, description: Solo para rol arrendador }
-
-    Estacionamiento:
+    Lugar:
       type: object
       properties:
         id: { type: integer }
-        user_id: { type: string, format: uuid }
+        user_id: { type: [string, 'null'], format: uuid, description: Anfitrión. Es null en los de demostración. }
         nombre: { type: string }
-        arrendador: { type: string }
+        arrendador: { type: string, description: Nombre corto., example: Luis M. }
         lat: { type: number }
         lng: { type: number }
+        km: { type: number, description: Distancia al punto buscado. }
+        comuna: { type: [string, 'null'] }
+        descripcion: { type: [string, 'null'] }
+        photos: { type: [array, 'null'], items: { type: string, format: uri } }
+        es_pmr: { type: boolean, description: Para movilidad reducida. }
+        allowed_vehicle_types: { type: [array, 'null'], items: { type: string, enum: [car, motorcycle, bicycle, scooter] } }
+        precio_hora: { type: [integer, 'null'] }
+        price_per_minute: { type: [number, 'null'] }
+        price_per_day: { type: [integer, 'null'] }
         total_spots: { type: integer }
-        occupied_spots: { type: integer }
-        es_pmr: { type: boolean }
-        precio_hora: { type: integer, description: CLP }
-        rating: { type: number, minimum: 1, maximum: 5 }
-        created_at: { type: string, format: date-time }
+        occupied_spots: { type: integer, description: Informadas por el anfitrión. }
+        libres: { type: [integer, 'null'], description: 'Plazas libres ahora, contando también las reservas.' }
+        rating: { type: number, description: Promedio de las reseñas. 0 si no tiene. }
+        reviews_count: { type: integer }
 
-    CrearEstacionamientoRequest:
+    DatosDeLugar:
       type: object
-      required: [nombre, lat, lng, userId]
       properties:
-        nombre: { type: string }
-        arrendador: { type: string }
+        nombre: { type: string, maxLength: 120 }
         lat: { type: number }
         lng: { type: number }
-        totalSpots: { type: integer, default: 1 }
-        esPmr: { type: boolean, default: false }
-        userId: { type: string, format: uuid }
-        precio_hora: { type: integer, description: CLP }
-
-    ActualizarOcupacionRequest:
-      type: object
-      required: [id, occupied_spots]
-      properties:
-        id: { type: integer }
-        occupied_spots: { type: integer }
-
-    CrearReservaRequest:
-      type: object
-      required: [parking_id, user_id]
-      properties:
-        parking_id: { type: integer }
-        user_id: { type: string, format: uuid }
-        fecha_inicio: { type: string, format: date-time, description: Solo plan Pro }
-        fecha_fin: { type: string, format: date-time, description: Solo plan Pro }
-
-    GestionReservaRequest:
-      type: object
-      required: [action, reserva_id]
-      properties:
-        action: { type: string, enum: [confirmar, cancelar, reprogramar] }
-        reserva_id: { type: string, format: uuid }
-        fecha_inicio: { type: string, format: date-time, description: Requerido si action=reprogramar }
-        fecha_fin: { type: string, format: date-time, description: Requerido si action=reprogramar }
-
-    PagoRequest:
-      type: object
-      required: [amount]
-      properties:
-        reserva_id: { type: string, format: uuid, description: Opcional — omitir para pagos sin reserva }
-        amount: { type: integer, description: "Monto en CLP (máx 10.000.000)" }
-        provider: { type: string, enum: [mock, efectivo, webpay], default: mock }
-        metadata: { type: object, description: Datos adicionales del pago (libre) }
+        direccion: { type: string, maxLength: 200 }
+        comuna: { type: string, maxLength: 80 }
+        descripcion: { type: string, maxLength: 1000 }
+        totalSpots: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        precioHora: { type: integer, default: 1500 }
+        pricePerMinute: { type: number }
+        pricePerDay: { type: integer }
+        esPmr: { type: boolean }
+        allowedVehicleTypes: { type: array, minItems: 1, items: { type: string, enum: [car, motorcycle, bicycle, scooter] }, default: [car] }
+        photos: { type: array, maxItems: 10, items: { type: string, format: uri }, description: Subidas antes a la plataforma. }
 
     Reserva:
       type: object
       properties:
         id: { type: string, format: uuid }
         estacionamiento_id: { type: integer }
-        conductor_id: { type: string, format: uuid }
         estado: { type: string, enum: [pendiente, confirmada, activa, completada, cancelada] }
-        precio_total: { type: integer, description: CLP }
         fecha_inicio: { type: string, format: date-time }
         fecha_fin: { type: string, format: date-time }
-        created_at: { type: string, format: date-time }
+        duration_hours: { type: number }
+        spot_label: { type: [string, 'null'], example: A1 }
+        patente_registrada: { type: [string, 'null'] }
+        precio_total: { type: integer }
+        calificacion: { type: [integer, 'null'] }
+        comentario: { type: [string, 'null'] }
+        pago: { type: [string, 'null'], enum: [pagada, efectivo, por_devolver, devuelta, null] }
+        medio: { type: [string, 'null'], enum: [webpay, efectivo, mock, null] }
+        comision: { type: [integer, 'null'], description: Lo que se descontó. Solo para el anfitrión. }
+        conductor: { type: [string, 'null'], description: Nombre corto. Solo para el anfitrión. }
+        estacionamiento:
+          type: object
+          description: El lugar. La dirección y el punto exacto vienen si la reserva está confirmada.
 
-    ErrorResponse:
+    Cobro:
       type: object
+      required: [reserva_id]
       properties:
-        success: { type: boolean, example: false }
-        error: { type: string }
+        reserva_id: { type: string, format: uuid }
+        amount: { type: integer, description: 'El precio que vio la persona. Si no es el de la reserva, responde 409.' }
