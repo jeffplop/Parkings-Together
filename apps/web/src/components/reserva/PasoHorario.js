@@ -22,6 +22,13 @@ function atajosDe(lugar) {
 
 export const horarioInicial = (lugar) => ({ cuando: 'ahora', llegada: '', minutos: Math.max(60, saltoDe(lugar)) });
 
+/** Ventana de la reserva en formato ISO. "Ahora" se calcula al usarla, no al elegirla. */
+export function ventanaDe({ cuando, llegada, minutos }) {
+  const inicio = cuando === 'ahora' ? new Date() : new Date(llegada);
+  if (Number.isNaN(inicio.getTime())) return null;
+  return { inicio: inicio.toISOString(), fin: new Date(inicio.getTime() + minutos * 60_000).toISOString() };
+}
+
 /** Próximo cuarto de hora, para proponer algo razonable al elegir fecha. */
 function proximoCuarto() {
   const f = new Date(Date.now() + 30 * 60_000);
@@ -29,7 +36,11 @@ function proximoCuarto() {
   return paraCampoFecha(f);
 }
 
-export default function PasoHorario({ lugar, horario, onCambio, dias, precio, error, onSeguir }) {
+/**
+ * Elige cuándo y por cuánto tiempo. Lo usan la reserva nueva y el cambio de hora.
+ * @param {boolean} [duracionFija]  La reserva ya está pagada: solo cambia la hora.
+ */
+export default function PasoHorario({ lugar, horario, onCambio, dias, precio, error, onSeguir, duracionFija = false, ocupado = false, boton = 'Ver plazas libres' }) {
   const { cuando, llegada, minutos } = horario;
   const ahora = useAhora();
   const salto = saltoDe(lugar);
@@ -74,26 +85,29 @@ export default function PasoHorario({ lugar, horario, onCambio, dias, precio, er
       </fieldset>
 
       <fieldset className={s.grupo}>
-        <legend>¿Cuánto tiempo te quedas?</legend>
-        <div className={s.atajos}>
-          {atajosDe(lugar).map((m) => (
-            <button key={m} type="button" className={s.atajo} aria-pressed={minutos === m} onClick={() => cambiar({ minutos: m })}>
-              {duracion(m)}
-            </button>
-          ))}
-        </div>
+        <legend>{duracionFija ? 'Te quedas lo mismo' : '¿Cuánto tiempo te quedas?'}</legend>
+        {!duracionFija && (
+          <div className={s.atajos}>
+            {atajosDe(lugar).map((m) => (
+              <button key={m} type="button" className={s.atajo} aria-pressed={minutos === m} onClick={() => cambiar({ minutos: m })}>
+                {duracion(m)}
+              </button>
+            ))}
+          </div>
+        )}
         <div className={s.ajuste}>
-          <button type="button" onClick={() => ajustar(-salto)} disabled={minutos <= salto} aria-label={`Quitar ${duracion(salto)}`}>
+          <button type="button" onClick={() => ajustar(-salto)} disabled={duracionFija || minutos <= salto} aria-label={`Quitar ${duracion(salto)}`}>
             <i className="fa-solid fa-minus" aria-hidden="true"></i>
           </button>
           <output aria-live="polite">
             <strong>{duracion(minutos)}</strong>
             {salida && <span>Sales {salida.toDateString() === new Date(ahora).toDateString() ? `a las ${hora(salida)}` : fechaHora(salida)}</span>}
           </output>
-          <button type="button" onClick={() => ajustar(salto)} disabled={minutos >= MAXIMO} aria-label={`Agregar ${duracion(salto)}`}>
+          <button type="button" onClick={() => ajustar(salto)} disabled={duracionFija || minutos >= MAXIMO} aria-label={`Agregar ${duracion(salto)}`}>
             <i className="fa-solid fa-plus" aria-hidden="true"></i>
           </button>
         </div>
+        {duracionFija && <p className={ui.ayuda}>Ya la pagaste. Para cambiar la duración, cancélala y reserva de nuevo.</p>}
       </fieldset>
 
       <dl className={s.cuenta}>
@@ -104,9 +118,7 @@ export default function PasoHorario({ lugar, horario, onCambio, dias, precio, er
       </dl>
 
       {error && <Aviso tipo="error">{error}</Aviso>}
-      <button type="submit" className={`${ui.boton} ${ui.primario} ${ui.ancho}`}>
-        Ver plazas libres <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
-      </button>
+      <button type="submit" className={`${ui.boton} ${ui.primario} ${ui.ancho}`} disabled={ocupado}>{boton}</button>
     </form>
   );
 }

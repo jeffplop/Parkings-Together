@@ -51,3 +51,9 @@ export function nombreCorto(nombre, apellido) {
   if (partes.length === 0) return 'Usuario';
   return partes.length === 1 ? partes[0] : `${partes[0]} ${partes[1][0].toUpperCase()}.`;
 }
+
+/** Tiempo sin detalle, para lo que falta: "45 min", "3 h 10 min", "2 días". */
+export function tiempoAproximado(ms) {
+  const minutos = Math.max(1, Math.round(ms / 60_000));
+  return minutos < 1440 ? duracion(minutos) : plural(Math.round(minutos / 1440), 'día', 'días');
+}

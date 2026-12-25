@@ -32,13 +32,13 @@ export async function GET(request) {
     const bd = clienteConfiable(sesion?.db ?? supabase);
     const { data, error } = await bd
       .from('reservas')
-      .select('id, estado, fecha_inicio, fecha_fin, spot_label, patente_registrada, estacionamiento:estacionamientos(nombre, comuna, user_id)')
+      .select('id, estado, fecha_inicio, fecha_fin, spot_label, precio_total, patente_registrada, estacionamiento:estacionamientos(nombre, comuna, user_id)')
       .eq('id', id)
       .maybeSingle();
     if (error) return serverError(request, error);
     if (!data) return fallo(404, 'Este código no corresponde a ninguna reserva.');
 
-    const [{ pago }] = await conEstadoDePago(bd, [data]);
+    const [{ pago, medio }] = await conEstadoDePago(bd, [data]);
     const anfitrion = Boolean(sesion) && data.estacionamiento?.user_id === sesion.user.id;
     return NextResponse.json({
       success: true,
@@ -50,7 +50,9 @@ export async function GET(request) {
         plaza: data.spot_label,
         estacionamiento: data.estacionamiento?.nombre ?? null,
         comuna: data.estacionamiento?.comuna ?? null,
+        precio_total: data.precio_total,
         pago,
+        medio,
         anfitrion,
         ...(anfitrion && { patente: data.patente_registrada }),
       },

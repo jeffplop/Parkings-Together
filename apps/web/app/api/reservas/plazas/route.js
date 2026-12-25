@@ -39,7 +39,7 @@ export async function GET(request) {
     if (!estacionamiento) return fallo(404, 'Estacionamiento no encontrado.');
 
     const bd = clienteConfiable(supabase);
-    const [sesion] = await Promise.all([getSesion(request), liberarImpagas(bd, { estacionamiento_id: id })]);
+    const [sesion] = await Promise.all([getSesion(request), liberarImpagas(bd, 'estacionamiento_id', [id])]);
     const plazas = await plazasEnHorario(bd, estacionamiento, { inicio, fin, usuario: sesion?.user.id });
 
     return NextResponse.json({

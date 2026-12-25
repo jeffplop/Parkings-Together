@@ -1,10 +1,11 @@
 // Archivo: apps/web/app/api/reservas/manage/route.js
 //
 // Gestión de reservas profesionales (mismo origen, runtime Node).
-//  - GET   ?scope=conductor   → reservas del conductor autenticado.
-//          ?scope=arrendador  → reservas recibidas en los estacionamientos del
-//                               arrendador autenticado.
-//          Cada una trae `pago`: 'pagada' | 'efectivo' | 'devuelta' | null.
+//  - GET   ?scope=conductor   → reservas que hizo la persona. La dirección exacta viene
+//                               solo si la reserva está confirmada.
+//          ?scope=arrendador  → reservas recibidas en sus estacionamientos, con el nombre
+//                               corto del conductor. `estacionamientos` dice cuántos tiene.
+//          Cada una trae `pago` y `medio` (ver `conEstadoDePago` en src/lib/cobros.js).
 //  - PATCH { action, reserva_id, … }
 //          action ∈ confirmar | llegada | cobrado | completar | cancelar | reprogramar |
 //                   calificar
@@ -14,15 +15,50 @@
 
 import { NextResponse } from 'next/server';
 import { conEstadoDePago, devolverPago, pagoVigente } from '../../../../src/lib/cobros';
-import { liberarImpagas, plazasEnHorario } from '../../../../src/lib/disponibilidad';
-import { correspondeDevolucion, precioReserva, puedeCalificar, validarVentanaReserva } from '../../../../src/lib/reservas';
+import { cerrarTerminadas, liberarImpagas, plazasEnHorario } from '../../../../src/lib/disponibilidad';
+import { nombreCorto } from '../../../../src/lib/formato';
+import { diasDeAnticipacion } from '../../../../src/lib/planes';
+import {
+  correspondeDevolucion,
+  precioReserva,
+  puedeCalificar,
+  validarAnticipacion,
+  validarVentanaReserva,
+} from '../../../../src/lib/reservas';
 import { errorDeRpc, serverError } from '../../../../src/lib/security';
 import { clienteConfiable, getSesion } from '../../../../src/lib/sesion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const CAMPOS =
+  'id, estado, fecha_inicio, fecha_fin, duration_hours, precio_total, spot_label, patente_registrada, calificacion, ' +
+  'comentario, review_photo_url, created_at, conductor_id, estacionamiento_id, ' +
+  'estacionamiento:estacionamientos(id, nombre, comuna, direccion, lat, lng, user_id, arrendador, precio_hora, price_per_day, price_per_minute)';
+
 const fallo = (status, error) => NextResponse.json({ success: false, error }, { status });
+
+/** El conductor conoce la dirección exacta cuando la reserva ya está confirmada. */
+function paraConductor({ conductor_id: _, estacionamiento, ...reserva }) {
+  if (!estacionamiento) return { ...reserva, estacionamiento: null };
+  const { user_id: anfitrionId, arrendador, direccion, ...lugar } = estacionamiento;
+  return {
+    ...reserva,
+    estacionamiento: {
+      ...lugar,
+      anfitrion: anfitrionId ? nombreCorto(arrendador) : null,
+      direccion: ['confirmada', 'activa', 'completada'].includes(reserva.estado) ? direccion : null,
+    },
+  };
+}
+
+/** Agrega el nombre corto de quien reservó. No está si la base no deja leer su perfil. */
+async function paraAnfitrion(bd, reservas) {
+  const ids = [...new Set(reservas.map((r) => r.conductor_id))];
+  const { data } = await bd.from('perfiles').select('id, nombre, apellido').in('id', ids);
+  const nombres = new Map(data?.map((p) => [p.id, nombreCorto(p.nombre, p.apellido)]));
+  return reservas.map(({ conductor_id: id, ...reserva }) => ({ ...reserva, conductor: nombres.get(id) ?? null }));
+}
 
 export async function GET(request) {
   try {
@@ -32,25 +68,34 @@ export async function GET(request) {
     const bd = clienteConfiable(db);
 
     const scope = new URL(request.url).searchParams.get('scope') || 'conductor';
-    let query = db
-      .from('reservas')
-      .select('*, estacionamiento:estacionamientos(id, nombre, comuna, precio_hora, lat, lng)')
-      .order('fecha_inicio', { ascending: false, nullsFirst: false });
+    if (scope !== 'conductor' && scope !== 'arrendador') return fallo(400, 'scope debe ser conductor o arrendador.');
+    const recibidas = scope === 'arrendador';
 
-    if (scope === 'conductor') {
-      await liberarImpagas(bd, { conductor_id: user.id });
-      query = query.eq('conductor_id', user.id);
-    } else if (scope === 'arrendador') {
-      const { data: mis } = await db.from('estacionamientos').select('id').eq('user_id', user.id);
-      const ids = (mis || []).map(p => p.id);
-      if (ids.length === 0) return NextResponse.json({ success: true, scope, data: [] }, { status: 200 });
-      query = query.in('estacionamiento_id', ids);
+    let columna = 'conductor_id';
+    let valores = [user.id];
+    if (recibidas) {
+      const { data: mis, error } = await db.from('estacionamientos').select('id').eq('user_id', user.id);
+      if (error) return serverError(request, error, { data: [] });
+      if (mis.length === 0) return NextResponse.json({ success: true, scope, estacionamientos: 0, data: [] });
+      columna = 'estacionamiento_id';
+      valores = mis.map((p) => p.id);
     }
 
-    const { data, error } = await query;
+    await Promise.all([liberarImpagas(bd, columna, valores), cerrarTerminadas(bd, columna, valores)]);
+    const { data, error } = await db
+      .from('reservas')
+      .select(CAMPOS)
+      .in(columna, valores)
+      .order('fecha_inicio', { ascending: false, nullsFirst: false });
     if (error) return serverError(request, error, { data: [] });
 
-    return NextResponse.json({ success: true, scope, data: await conEstadoDePago(bd, data || []) }, { status: 200 });
+    const reservas = await conEstadoDePago(bd, data);
+    return NextResponse.json({
+      success: true,
+      scope,
+      ...(recibidas && { estacionamientos: valores.length }),
+      data: recibidas ? await paraAnfitrion(bd, reservas) : reservas.map(paraConductor),
+    });
   } catch (err) {
     return serverError(request, err, { data: [] });
   }
@@ -140,9 +185,13 @@ async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }
     .single();
   const lugar = actual?.estacionamiento;
   const precio = lugar ? precioReserva(fecha_inicio, fecha_fin, lugar) : null;
+  const pagada = Boolean(lugar) && (await pagoVigente(bd, reserva_id))?.status === 'completed';
 
   if (lugar) {
-    if (precio !== Number(actual.precio_total) && (await pagoVigente(bd, reserva_id))?.status === 'completed') {
+    const { data: perfil } = await db.from('perfiles').select('plan').eq('id', user.id).maybeSingle();
+    const anticipacion = validarAnticipacion(fecha_inicio, diasDeAnticipacion(perfil?.plan));
+    if (!anticipacion.ok) return fallo(400, anticipacion.error);
+    if (pagada && precio !== Number(actual.precio_total)) {
       return fallo(409, 'Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo.');
     }
     if (actual.spot_label) {
@@ -161,7 +210,12 @@ async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }
   if (resultado.error || !lugar) return resultado;
   return bd
     .from('reservas')
-    .update({ precio_total: precio, ...(!lugar.user_id && { estado: 'confirmada' }) })
+    .update({
+      precio_total: precio,
+      duration_hours: (Date.parse(fecha_fin) - Date.parse(fecha_inicio)) / 3_600_000,
+      // La base la deja por confirmar. Si ya está pagada o no hay anfitrión, sigue confirmada.
+      ...((pagada || !lugar.user_id) && { estado: 'confirmada' }),
+    })
     .eq('id', reserva_id)
     .select('*')
     .single();

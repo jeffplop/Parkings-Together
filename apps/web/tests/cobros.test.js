@@ -213,6 +213,14 @@ describe('pagar con Webpay', () => {
     expect((await llamar(verPago, { como: ANA, metodo: 'GET', query: `?id=${pago.id}` })).datos.data).toMatchObject({ estado: 'completed', monto: 2000 });
   });
 
+  test('pagar confirma la reserva al instante; sin pago la confirma el anfitrión', async () => {
+    const reserva = await reservaDeAna();
+    const { datos } = await irAWebpay(reserva);
+    expect(bd.tablas.reservas[0].estado).toBe('pendiente');
+    await volver(`?token_ws=${datos.token}`);
+    expect(bd.tablas.reservas[0].estado).toBe('confirmada');
+  });
+
   test('a Transbank no se le manda el identificador de la persona', async () => {
     await irAWebpay(await reservaDeAna());
     const { session_id, buy_order } = tbk.transacciones.get('tok1');
@@ -435,6 +443,47 @@ describe('gestionar la reserva', () => {
     expect((await conFoto('https://rastreador.test/pixel.png')).status).toBe(400);
     expect((await conFoto('https://bd.test/storage/v1/object/public/review-photos/beto/x.jpg')).status).toBe(400);
     expect((await conFoto('https://bd.test/storage/v1/object/public/review-photos/ana/x.jpg')).status).toBe(200);
+  });
+
+  test('al listar, cierra las que ya terminaron y se pueden calificar', async () => {
+    const { id } = await reservaDeAna();
+    Object.assign(bd.tablas.reservas[0], { estado: 'confirmada', fecha_inicio: horario(-180).fecha_inicio, fecha_fin: horario(-60, 0).fecha_inicio });
+    expect((await accion(ANA, { action: 'calificar', reserva_id: id, calificacion: 5 })).status).toBe(409);
+    expect((await llamar(listar, { como: ANA, metodo: 'GET' })).datos.data[0].estado).toBe('completada');
+    expect((await accion(ANA, { action: 'calificar', reserva_id: id, calificacion: 5 })).status).toBe(200);
+  });
+
+  test('la dirección exacta aparece cuando la reserva está confirmada', async () => {
+    Object.assign(bd.tablas.estacionamientos[0], { direccion: 'Los Aromos 123', arrendador: 'Hugo Soto Rojas' });
+    const { id } = await reservaDeAna();
+    const ver = async () => (await llamar(listar, { como: ANA, metodo: 'GET' })).datos.data[0].estacionamiento;
+    expect(await ver()).toMatchObject({ direccion: null, anfitrion: 'Hugo S.' });
+    await accion(HUGO, { action: 'confirmar', reserva_id: id });
+    expect(await ver()).toMatchObject({ direccion: 'Los Aromos 123' });
+  });
+
+  test('el anfitrión ve el nombre corto de quien reservó, no su identificador', async () => {
+    Object.assign(bd.tablas.perfiles[0], { nombre: 'Ana', apellido: 'Pérez Díaz' });
+    await reservaDeAna();
+    const { datos } = await llamar(listar, { como: HUGO, metodo: 'GET', query: '?scope=arrendador' });
+    expect(datos).toMatchObject({ estacionamientos: 2, data: [{ conductor: 'Ana P.' }] });
+    expect(JSON.stringify(datos)).not.toMatch(/Pérez|"ana"/);
+    expect((await llamar(listar, { como: HUGO, metodo: 'GET', query: '?scope=todas' })).status).toBe(400);
+  });
+
+  test('mover una reserva pagada no la deja otra vez por confirmar', async () => {
+    const { id } = await reservaDeAna();
+    await llamar(pagar, { como: ANA, cuerpo: { reserva_id: id, provider: 'mock' } });
+    await accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(300, 2) });
+    expect(bd.tablas.reservas[0].estado).toBe('confirmada');
+  });
+
+  test('tampoco se puede mover más allá de la anticipación del plan', async () => {
+    const { id } = await reservaDeAna();
+    const mover = (dias) => accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(dias * 1440, 2) });
+    expect((await mover(8)).status).toBe(400);
+    bd.tablas.perfiles[0].plan = 'pro';
+    expect((await mover(8)).status).toBe(200);
   });
 
   test('una reserva pagada cambia de hora, pero no de duración', async () => {

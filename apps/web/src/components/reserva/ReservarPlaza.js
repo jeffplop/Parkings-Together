@@ -4,10 +4,10 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@parkings/supabase-db';
 import { api, mensajeDeError } from '../../lib/api';
 import { pagarConWebpay } from '../../lib/pagarConWebpay';
-import { diasDeAnticipacion } from '../../lib/planes';
-import { precioReserva, validarVentanaReserva } from '../../lib/reservas';
+import { useAnticipacion } from '../../hooks/useAnticipacion';
+import { precioReserva, validarAnticipacion, validarVentanaReserva } from '../../lib/reservas';
 import Dialogo from '../ui/Dialogo';
-import PasoHorario, { horarioInicial } from './PasoHorario';
+import PasoHorario, { horarioInicial, ventanaDe } from './PasoHorario';
 import PasoPlaza from './PasoPlaza';
 import PasoPago from './PasoPago';
 import Resultado from './Resultado';
@@ -20,13 +20,6 @@ const PASOS = [
   { id: 'pago', nombre: 'Pago' },
 ];
 
-/** Ventana de la reserva en formato ISO. "Ahora" se calcula al usarla, no al elegirla. */
-function ventanaDe({ cuando, llegada, minutos }) {
-  const inicio = cuando === 'ahora' ? new Date() : new Date(llegada);
-  if (Number.isNaN(inicio.getTime())) return null;
-  return { inicio: inicio.toISOString(), fin: new Date(inicio.getTime() + minutos * 60_000).toISOString() };
-}
-
 /**
  * Reserva de una plaza, de punta a punta: horario → plaza → pago → resultado.
  * @param {object} lugar          Estacionamiento, como lo entrega /api/mapas/search.
@@ -36,10 +29,10 @@ function ventanaDe({ cuando, llegada, minutos }) {
 export default function ReservarPlaza({ lugar, onCerrar, onReservada }) {
   const router = useRouter();
   const [borrador] = useState(() => leerBorrador(lugar.id));
-  const [paso, setPaso] = useState(borrador ? 'plaza' : 'horario');
+  const [paso, setPaso] = useState(borrador?.paso ?? 'horario');
   const [horario, setHorario] = useState(() => borrador?.horario ?? horarioInicial(lugar));
   const [plaza, setPlaza] = useState(borrador?.plaza ?? null);
-  const [dias, setDias] = useState(diasDeAnticipacion());
+  const dias = useAnticipacion();
   const [error, setError] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [resultado, setResultado] = useState(null); // { reserva, pagada, motivo }
@@ -48,13 +41,7 @@ export default function ReservarPlaza({ lugar, onCerrar, onReservada }) {
   const ventana = ventanaDe(horario);
   const precio = ventana ? precioReserva(ventana.inicio, ventana.fin, lugar) : 0;
 
-  useEffect(() => {
-    borrarBorrador();
-    supabase.auth.getSession().then(async ({ data }) => {
-      const res = data.session && (await api.premium.estado());
-      if (res?.success) setDias(diasDeAnticipacion(res.data?.plan));
-    });
-  }, []);
+  useEffect(borrarBorrador, []);
 
   const soltar = useCallback(() => {
     if (retencion.current) api.mapas.soltar(retencion.current);
@@ -69,12 +56,8 @@ export default function ReservarPlaza({ lugar, onCerrar, onReservada }) {
 
   function confirmarHorario() {
     if (!ventana) return setError('Elige la fecha y la hora de llegada.');
-    const { ok, error: motivo } = validarVentanaReserva(ventana.inicio, ventana.fin);
-    if (!ok) return setError(motivo);
-    if (Date.parse(ventana.inicio) > Date.now() + dias * 86_400_000) {
-      return setError(`Con tu plan puedes reservar hasta con ${dias} días de anticipación.`);
-    }
-    return ir('plaza');
+    const problema = [validarVentanaReserva(ventana.inicio, ventana.fin), validarAnticipacion(ventana.inicio, dias)].find((v) => !v.ok);
+    return problema ? setError(problema.error) : ir('plaza');
   }
 
   /** Aparta la plaza unos minutos. Aquí se pide la cuenta: antes se puede mirar todo. */
@@ -83,7 +66,7 @@ export default function ReservarPlaza({ lugar, onCerrar, onReservada }) {
     setError(null);
     const { data } = await supabase.auth.getSession();
     if (!data.session) {
-      guardarBorrador(lugar.id, { horario, plaza });
+      guardarBorrador(lugar.id, { paso: 'plaza', horario, plaza });
       router.push(`/auth?redirectTo=${encodeURIComponent(`/mapa?id=${lugar.id}&reservar=1`)}`);
       return;
     }

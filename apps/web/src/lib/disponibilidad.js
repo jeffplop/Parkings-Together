@@ -74,20 +74,19 @@ export async function conCuposLibres(bd, lista) {
  * Cancela las reservas que nadie pagó a tiempo, para que no bloqueen la plaza gratis.
  * No toca las que el anfitrión ya confirmó, las gratuitas, las que se pagan en efectivo
  * ni las que tienen un pago con tarjeta en curso.
- * @param {{ estacionamiento_id?:number, conductor_id?:string }} filtro
+ * @param {'estacionamiento_id'|'conductor_id'} columna
+ * @param {Array} valores
  */
-export async function liberarImpagas(bd, filtro) {
+export async function liberarImpagas(bd, columna, valores) {
   const limite = new Date(Date.now() - MINUTOS_PARA_PAGAR * MINUTO).toISOString();
-  let consulta = bd
+  const { data: vencidas, error } = await bd
     .from('reservas')
     .select('id')
+    .in(columna, valores)
     .eq('estado', 'pendiente')
     .gt('precio_total', 0)
     .lt('created_at', limite)
     .gt('fecha_fin', new Date().toISOString()); // las que ya pasaron no bloquean nada
-  for (const [columna, valor] of Object.entries(filtro)) consulta = consulta.eq(columna, valor);
-
-  const { data: vencidas, error } = await consulta;
   if (error || !vencidas?.length) return 0;
 
   const ids = vencidas.map((r) => r.id);
@@ -108,4 +107,18 @@ export async function liberarImpagas(bd, filtro) {
     await bd.from('reservas').update({ estado: 'cancelada' }).in('id', liberar).eq('estado', 'pendiente');
   }
   return liberar.length;
+}
+
+/**
+ * Da por terminadas las reservas confirmadas cuya hora ya pasó. Así el conductor puede
+ * calificar aunque el anfitrión no haya vuelto a entrar. Mismos parámetros que
+ * `liberarImpagas`.
+ */
+export async function cerrarTerminadas(bd, columna, valores) {
+  await bd
+    .from('reservas')
+    .update({ estado: 'completada' })
+    .in(columna, valores)
+    .in('estado', ['confirmada', 'activa'])
+    .lt('fecha_fin', new Date().toISOString());
 }

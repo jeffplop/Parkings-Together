@@ -12,7 +12,7 @@ import { supabase } from '@parkings/supabase-db';
 import { liberarImpagas, plazasEnHorario } from '../../../../src/lib/disponibilidad';
 import { diasDeAnticipacion } from '../../../../src/lib/planes';
 import { rateLimit, clientIp } from '../../../../src/lib/rateLimit';
-import { ESTADOS_ACTIVOS, leerPatente, precioReserva, validarVentanaReserva } from '../../../../src/lib/reservas';
+import { ESTADOS_ACTIVOS, leerPatente, precioReserva, validarAnticipacion, validarVentanaReserva } from '../../../../src/lib/reservas';
 import { errorDeRpc, logSecurityEvent, serverError } from '../../../../src/lib/security';
 import { clienteConfiable, getSesion } from '../../../../src/lib/sesion';
 
@@ -21,7 +21,6 @@ export const dynamic = 'force-dynamic';
 
 /** Tope por persona, para que una cuenta no bloquee plazas que no va a usar. */
 const MAX_SIN_CONFIRMAR = 5;
-const DIA_MS = 86_400_000;
 const CAMPOS =
   'id, estado, fecha_inicio, fecha_fin, precio_total, spot_label, duration_hours, estacionamiento_id, created_at';
 
@@ -102,13 +101,11 @@ export async function POST(request) {
     if (lugar.user_id === user.id) return fallo(403, 'No puedes reservar tu propio estacionamiento.');
 
     const { data: perfil } = await db.from('perfiles').select('plan').eq('id', user.id).maybeSingle();
-    const dias = diasDeAnticipacion(perfil?.plan);
-    if (Date.parse(inicio) > Date.now() + dias * DIA_MS) {
-      return fallo(400, `Con tu plan puedes reservar hasta con ${dias} días de anticipación.`);
-    }
+    const anticipacion = validarAnticipacion(inicio, diasDeAnticipacion(perfil?.plan));
+    if (!anticipacion.ok) return fallo(400, anticipacion.error);
 
     const bd = clienteConfiable(db);
-    await liberarImpagas(bd, { estacionamiento_id: parkingId });
+    await liberarImpagas(bd, 'estacionamiento_id', [parkingId]);
 
     const { data: mias, error: errorMias } = await db
       .from('reservas')

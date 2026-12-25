@@ -58,6 +58,14 @@ h1, h2, h3, h4 {
   line-height: 1.2;
 }
 
+/* Al imprimir con un diálogo abierto (el comprobante) sale solo el diálogo, en negro. */
+@media print {
+  body:has(dialog[open]) * { visibility: hidden; }
+  dialog[open], dialog[open] * { visibility: visible !important; background: none !important; color: #000 !important; }
+  dialog[open] { position: absolute !important; inset: 0 auto auto 0 !important; max-height: none !important; border: 0 !important; box-shadow: none !important; }
+  dialog[open] button, .no-imprimir { display: none !important; }
+}
+
 /* ── Global Link Reset ── */
 a {
   color: inherit;

@@ -1,27 +1,18 @@
-'use client';
+import { useMemo } from 'react';
+import { encode } from 'uqr';
 
-// ════════════════════════════════════════════════════════════════════════════
-// QRCode — genera un código QR sin dependencias ni paso de build.
-// ────────────────────────────────────────────────────────────────────────────
-// Usa un servicio de imagen estándar (api.qrserver.com). El comprobante de
-// reserva se consulta en línea, por lo que una imagen remota es aceptable y
-// siempre produce un QR válido y escaneable.
-//
-// Para un QR 100% offline en el futuro:  npm i qrcode  y renderizar a <canvas>.
-// La interfaz de este componente no cambiaría.
-// ════════════════════════════════════════════════════════════════════════════
+/** Código QR dibujado en el navegador: el contenido no pasa por ningún servicio externo. */
+export default function QRCode({ value, size = 180, titulo = 'Código QR' }) {
+  const { lado, trazo } = useMemo(() => {
+    const qr = encode(value, { ecc: 'M', border: 4 });
+    const cuadros = qr.data.flatMap((fila, y) => fila.map((negro, x) => (negro ? `M${x} ${y}h1v1h-1z` : '')));
+    return { lado: qr.size, trazo: cuadros.join('') };
+  }, [value]);
 
-export default function QRCode({ value, size = 180, className = '' }) {
-  const src = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=0&qzone=1&data=${encodeURIComponent(value)}`;
   return (
-    <img
-      src={src}
-      width={size}
-      height={size}
-      alt="Código QR de la reserva"
-      loading="lazy"
-      className={className}
-      style={{ display: 'block', borderRadius: '10px', background: '#fff', padding: '8px' }}
-    />
+    <svg viewBox={`0 0 ${lado} ${lado}`} width={size} height={size} role="img" aria-label={titulo} shapeRendering="crispEdges">
+      <rect width={lado} height={lado} fill="#fff" />
+      <path d={trazo} fill="#000" />
+    </svg>
   );
 }

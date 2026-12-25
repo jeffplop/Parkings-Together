@@ -72,11 +72,18 @@ export function puedeCalificar(reserva, { editar = false } = {}) {
 }
 
 /**
- * Estado que se le muestra a la persona. La base no cambia sola una reserva que nadie
- * confirmó a tiempo: seguiría diciendo "pendiente" para siempre.
+ * Estado que se le muestra a la persona. La base no cambia sola una reserva cuando pasa su
+ * hora: seguiría diciendo "pendiente" o "confirmada" para siempre.
  */
-export function estadoVisible(reserva, ahora = Date.now()) {
-  return reserva.estado === 'pendiente' && Date.parse(reserva.fecha_fin) < ahora ? 'vencida' : reserva.estado;
+export function estadoVisible({ estado, fecha_fin }, ahora = Date.now()) {
+  if (!ESTADOS_ACTIVOS.includes(estado) || !(Date.parse(fecha_fin) < ahora)) return estado;
+  return estado === 'pendiente' ? 'vencida' : 'completada';
+}
+
+/** ¿Se puede reservar con tanta anticipación? `dias` sale de `diasDeAnticipacion(plan)`. */
+export function validarAnticipacion(inicio, dias, ahora = Date.now()) {
+  if (Date.parse(inicio) <= ahora + dias * 24 * 60 * MINUTO) return { ok: true };
+  return { ok: false, error: `Con tu plan puedes reservar hasta con ${dias} días de anticipación.` };
 }
 
 /** ¿Se devuelve el dinero si se cancela ahora? Ver POLITICA_CANCELACION. */

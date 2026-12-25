@@ -79,6 +79,15 @@ async function reparto(bd, { reserva, monto }) {
 }
 
 /**
+ * Una reserva pagada queda confirmada al instante: quien ya pagó no puede llegar sin saber
+ * si tiene lugar. El anfitrión todavía puede cancelarla, y entonces se devuelve todo.
+ */
+async function confirmarPagada(bd, reservaId) {
+  const { error } = await bd.from('reservas').update({ estado: 'confirmada' }).eq('id', reservaId).eq('estado', 'pendiente');
+  if (error) console.error('[pagos] pagada sin confirmar', reservaId, error.message);
+}
+
+/**
  * Guarda un pago nuevo. Si la reserva ya estaba pagada, devuelve ese pago.
  * @param {object} bd
  * @param {{ reserva:object, monto:number }} cobro  Lo que devolvió `validarCobro`.
@@ -101,6 +110,7 @@ export async function registrarPago(bd, cobro, { metadata, ...detalle }) {
     return { pago: { id, transaction_id, status }, repetido: true };
   }
   if (error) throw error;
+  if (data.status === 'completed') await confirmarPagada(bd, cobro.reserva.id);
   return { pago: data, repetido: false };
 }
 
@@ -124,7 +134,9 @@ async function guardarResultado(bd, pago, resultado) {
   };
   if (!webpayAprobado(resultado)) return cerrar(bd, pago, 'failed', detalle);
   try {
-    return await cerrar(bd, pago, 'completed', detalle);
+    await cerrar(bd, pago, 'completed', detalle);
+    await confirmarPagada(bd, pago.reserva_id);
+    return 'completed';
   } catch (err) {
     if (err.code !== DUPLICADO) throw err;
     // Pagó dos veces, en dos pestañas a la vez. Se devuelve el segundo cobro.
@@ -234,7 +246,10 @@ export async function devolverPago(bd, reservaId, corresponde) {
 
 const LOTE = 100; // ids por consulta, para no armar una URL demasiado larga
 
-/** Agrega `pago: 'pagada' | 'efectivo' | 'devuelta' | null` a cada reserva. */
+/**
+ * Agrega a cada reserva `pago` ('pagada' | 'efectivo' | 'por_devolver' | 'devuelta' | null)
+ * y `medio` ('webpay' | 'efectivo' | 'mock' | null).
+ */
 export async function conEstadoDePago(bd, reservas) {
   const ids = reservas.map((r) => r.id);
   const lotes = [];
@@ -244,16 +259,22 @@ export async function conEstadoDePago(bd, reservas) {
     lotes.map((lote) =>
       bd
         .from('payments')
-        .select('reserva_id, status, provider')
+        .select('reserva_id, status, provider, metadata')
         .in('reserva_id', lote)
         .in('status', ['completed', 'pending', 'refunded']),
     ),
   );
-  const PRIORIDAD = ['efectivo', 'devuelta', 'pagada'];
-  const estado = new Map();
+  const estadoDe = ({ status, provider, metadata }) => {
+    if (status === 'completed') return metadata?.devolucion_pendiente ? 'por_devolver' : 'pagada';
+    if (status === 'refunded') return 'devuelta';
+    return provider === 'efectivo' ? 'efectivo' : null;
+  };
+  const PRIORIDAD = [null, 'efectivo', 'devuelta', 'pagada', 'por_devolver'];
+  const mejor = new Map();
   for (const p of respuestas.flatMap((r) => r.data || [])) {
-    const nuevo = { completed: 'pagada', refunded: 'devuelta' }[p.status] ?? (p.provider === 'efectivo' ? 'efectivo' : null);
-    if (nuevo && PRIORIDAD.indexOf(nuevo) > PRIORIDAD.indexOf(estado.get(p.reserva_id))) estado.set(p.reserva_id, nuevo);
+    const pago = estadoDe(p);
+    const actual = mejor.get(p.reserva_id)?.pago ?? null;
+    if (PRIORIDAD.indexOf(pago) > PRIORIDAD.indexOf(actual)) mejor.set(p.reserva_id, { pago, medio: p.provider });
   }
-  return reservas.map((r) => ({ ...r, pago: estado.get(r.id) ?? null }));
+  return reservas.map((r) => ({ ...r, ...(mejor.get(r.id) ?? { pago: null, medio: null }) }));
 }
