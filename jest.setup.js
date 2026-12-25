@@ -14,3 +14,7 @@ if (typeof globalThis.WebSocket === 'undefined') {
     dispatchEvent() { return true; }
   };
 }
+
+// El resultado no puede depender de las variables del equipo: GitHub Actions define una clave de
+// servicio de mentira y con ella el servidor usa otro cliente. La prueba que la necesita la pone.
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
