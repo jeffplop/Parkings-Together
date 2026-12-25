@@ -3,15 +3,15 @@
 .cuadricula { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; list-style: none; }
 .cuadricula li { position: relative; }
 
-.miniatura { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; overflow: hidden; background: #1e293b; border: 0; border-radius: 12px; cursor: zoom-in; }
+.miniatura { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; overflow: hidden; background: var(--elevado); border: 0; border-radius: 12px; cursor: zoom-in; }
 .miniatura img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .miniatura:hover img { opacity: 0.85; }
-.miniatura:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
-.rota { display: grid; place-items: center; height: 100%; min-height: 80px; color: #94a3b8; font-size: 0.8rem; }
+.miniatura:focus-visible { outline: 3px solid var(--azul-texto); outline-offset: 2px; }
+.rota { display: grid; place-items: center; height: 100%; min-height: 80px; color: var(--texto-3); font-size: 0.8rem; }
 
 .visor { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .grande { max-width: 100%; max-height: calc(90dvh - 150px); height: auto; border-radius: 12px; object-fit: contain; }
-.controles { display: flex; align-items: center; gap: 18px; padding-bottom: 6px; color: #e2e8f0; font-size: 0.9rem; }
+.controles { display: flex; align-items: center; gap: 18px; padding-bottom: 6px; color: var(--texto); font-size: 0.9rem; }
 .controles button { width: 46px; height: 46px; background: rgba(148, 163, 184, 0.2); border: 0; border-radius: 50%; color: #fff; cursor: pointer; }
 .controles button:hover { background: rgba(148, 163, 184, 0.4); }
-.controles button:focus-visible { outline: 3px solid #93c5fd; }
+.controles button:focus-visible { outline: 3px solid var(--azul-texto); }

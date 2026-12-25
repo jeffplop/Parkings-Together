@@ -10,10 +10,10 @@
   gap: 8px;
   width: min(400px, calc(100vw - 32px));
   padding: 14px 16px;
-  background: #0f172a;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: var(--superficie);
+  border: 1px solid var(--linea-fuerte);
   border-radius: 14px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
-.aviso p { flex: 1 1 100%; color: #cbd5e1; font-size: 0.88rem; line-height: 1.5; }
+.aviso p { flex: 1 1 100%; color: var(--texto-2); font-size: 0.88rem; line-height: 1.5; }
 .aviso strong { color: #fff; }
