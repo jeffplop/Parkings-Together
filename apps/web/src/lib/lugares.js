@@ -43,11 +43,25 @@ export const costoEstadia = (lugar, minutos) => calcTotal(0, 0, minutos, lugar);
 const ORDENES = {
   cercania: () => (a, b) => (a.km ?? Infinity) - (b.km ?? Infinity),
   precio: (minutos) => (a, b) => costoEstadia(a, minutos) - costoEstadia(b, minutos),
-  // Un lugar sin reseñas no compite con su nota inicial.
-  nota: () => (a, b) => (b.reviews_count > 0 ? b.rating : 0) - (a.reviews_count > 0 ? a.rating : 0),
 };
 
+/** Cuántas reseñas hacen falta para que la nota propia pese lo mismo que el promedio general. */
+const PESO_PROMEDIO = 3;
+
+/**
+ * Los que tienen reseñas, del mejor al peor. Con pocas reseñas la nota se acerca al promedio
+ * general: así un único 5 no le gana a un 4,8 puesto por cuarenta personas.
+ */
+export function mejorEvaluados(lugares) {
+  const conNota = lugares.filter((p) => p.reviews_count > 0);
+  const total = conNota.reduce((suma, p) => suma + p.reviews_count, 0);
+  const promedio = conNota.reduce((suma, p) => suma + p.rating * p.reviews_count, 0) / total;
+  const puntaje = (p) => (p.rating * p.reviews_count + promedio * PESO_PROMEDIO) / (p.reviews_count + PESO_PROMEDIO);
+  return conNota.sort((a, b) => puntaje(b) - puntaje(a) || b.reviews_count - a.reviews_count);
+}
+
 export function ordenarLugares(lugares, orden, minutos = 60) {
+  if (orden === 'nota') return [...mejorEvaluados(lugares), ...lugares.filter((p) => !(p.reviews_count > 0))];
   return [...lugares].sort((ORDENES[orden] ?? ORDENES.cercania)(minutos));
 }
 

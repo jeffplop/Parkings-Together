@@ -12,6 +12,7 @@ import { regionDe } from '../../../../src/lib/comunas-chile';
 import { leerEstacionamiento } from '../../../../src/lib/estacionamientos';
 import { nombreCorto } from '../../../../src/lib/formato';
 import { buscarCerca, leerLugar, prepararLugares, publico } from '../../../../src/lib/lugaresPublicos';
+import { maximoPublicados } from '../../../../src/lib/planes';
 import { serverError, logSecurityEvent } from '../../../../src/lib/security';
 import { getSesion } from '../../../../src/lib/sesion';
 
@@ -130,6 +131,18 @@ function respuesta(request, { data, error }, extra) {
   return NextResponse.json({ success: true, data, ...extra }, { status: 200 });
 }
 
+/**
+ * Aviso si el plan de la persona no permite publicar otro estacionamiento; null si puede.
+ * Solo se revisa al publicar o reactivar: bajar de plan no oculta los que ya estaban.
+ */
+async function sobreElLimite(db, usuarioId, plan) {
+  const maximo = maximoPublicados(plan);
+  if (maximo === Infinity) return null;
+  const { data, error } = await db.from('estacionamientos').select('id').eq('user_id', usuarioId).eq('activo', true);
+  if (error) throw error;
+  return data.length < maximo ? null : fallo(403, `Tu plan permite ${maximo} estacionamientos publicados a la vez. Desactiva uno o cambia de plan.`);
+}
+
 export async function POST(request) {
   try {
     const sesion = await exigirSesion(request);
@@ -143,7 +156,9 @@ export async function POST(request) {
     const { datos, error: invalido } = leerEstacionamiento(body, { carpetaFotos: CARPETA_FOTOS });
     if (invalido) return fallo(400, invalido);
 
-    const { data: perfil } = await db.from('perfiles').select('nombre').eq('id', user.id).maybeSingle();
+    const { data: perfil } = await db.from('perfiles').select('nombre, plan').eq('id', user.id).maybeSingle();
+    const limite = await sobreElLimite(db, user.id, perfil?.plan);
+    if (limite) return limite;
 
     const { data, error } = await db
       .from('estacionamientos')
@@ -184,6 +199,11 @@ export async function PATCH(request) {
     if (body.action === 'toggleActivo') {
       const { data: actual } = await db.from('estacionamientos').select('activo').eq('id', id).maybeSingle();
       const activo = !(actual?.activo ?? true);
+      if (activo) {
+        const { data: perfil } = await db.from('perfiles').select('plan').eq('id', user.id).maybeSingle();
+        const limite = await sobreElLimite(db, user.id, perfil?.plan);
+        if (limite) return limite;
+      }
       return respuesta(request, await guardar({ activo }), { activo });
     }
 

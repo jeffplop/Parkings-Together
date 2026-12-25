@@ -68,6 +68,18 @@
 .fallo { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 36px 20px; color: #cbd5e1; text-align: center; }
 .fallo > i { color: #fbbf24; font-size: 1.8rem; }
 
+/* Páginas: ancho, título y bajada. */
+.pagina { max-width: 880px; margin: 0 auto; padding: 28px 16px 0; }
+.titulo { color: #f8fafc; font-size: clamp(1.6rem, 4vw, 2.1rem); font-weight: 800; letter-spacing: -0.02em; }
+.bajada { max-width: 62ch; margin-top: 6px; color: #a3b1c6; line-height: 1.6; }
+.cargando { padding: 56px 0; color: #cbd5e1; text-align: center; }
+
+.pestanas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.pestana { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 18px; background: none; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 999px; color: #cbd5e1; font: inherit; font-size: 0.92rem; font-weight: 700; cursor: pointer; }
+.pestana:hover { border-color: #60a5fa; color: #fff; }
+.pestana[aria-pressed='true'] { background: rgba(37, 99, 235, 0.22); border-color: #60a5fa; color: #fff; }
+.pestana span { min-width: 22px; padding: 1px 7px; background: #fbbf24; border-radius: 999px; color: #1c1917; font-size: 0.75rem; text-align: center; }
+
 .soloLector {
   position: absolute;
   width: 1px;

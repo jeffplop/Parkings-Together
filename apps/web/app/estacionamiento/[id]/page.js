@@ -7,13 +7,13 @@ import { leerResenas } from '../../../src/lib/resenas';
 import { SITIO } from '../../../src/lib/sitio';
 
 /** El estacionamiento publicado, o la página 404. Una sola lectura para metadatos y página. */
-const leer = cache(async (params) => {
-  const lugar = await leerLugar((await params).id);
+const leer = cache(async (id) => {
+  const lugar = await leerLugar(id);
   return lugar && lugar.activo !== false ? lugar : notFound();
 });
 
 export async function generateMetadata({ params }) {
-  const lugar = await leer(params);
+  const lugar = await leer((await params).id);
   const donde = lugar.comuna ? ` en ${lugar.comuna}` : '';
   const title = `${lugar.nombre}: estacionamiento${donde}`;
   const description = `Reserva en línea desde ${tarifa(lugar)}${donde}.${lugar.es_pmr ? ' Tiene plaza accesible.' : ''} ${lugar.descripcion ?? ''}`.trim().slice(0, 160);
@@ -50,7 +50,7 @@ async function leerCercanos({ id, lat, lng }) {
 }
 
 export default async function PaginaEstacionamiento({ params }) {
-  const lugar = await leer(params);
+  const lugar = await leer((await params).id);
   // Lo secundario no puede dejar a nadie sin ver el estacionamiento.
   const [resenas, cercanos] = await Promise.all([leerResenas(lugar.id).catch(() => null), leerCercanos(lugar).catch(() => [])]);
   // Los textos los escriben personas: se escapa `<` para que no puedan cerrar el script.

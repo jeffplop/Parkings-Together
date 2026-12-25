@@ -82,20 +82,20 @@ export default function MisReservas() {
   const porAtender = recibidas.reservas?.filter((r) => estadoVisible(r, ahora) === 'pendiente' && r.pago).length ?? 0;
 
   return (
-    <div className={s.pagina}>
-      <h1>Mis reservas</h1>
-      <p className={s.bajada}>Comprobantes, pagos y cambios de tus estacionamientos.</p>
+    <div className={ui.pagina}>
+      <h1 className={ui.titulo}>Mis reservas</h1>
+      <p className={ui.bajada}>Comprobantes, pagos y cambios de tus estacionamientos.</p>
 
       {recibidas.estacionamientos > 0 && (
-        <div className={s.pestanas}>
-          <button type="button" className={s.pestana} aria-pressed={!verRecibidas} onClick={() => setVerRecibidas(false)}>Las que hice</button>
-          <button type="button" className={s.pestana} aria-pressed={verRecibidas} onClick={() => setVerRecibidas(true)}>
+        <div className={ui.pestanas}>
+          <button type="button" className={ui.pestana} aria-pressed={!verRecibidas} onClick={() => setVerRecibidas(false)}>Las que hice</button>
+          <button type="button" className={ui.pestana} aria-pressed={verRecibidas} onClick={() => setVerRecibidas(true)}>
             Las que recibí {porAtender > 0 && <span aria-label={`${porAtender} por confirmar`}>{porAtender}</span>}
           </button>
         </div>
       )}
 
-      {actual.reservas === null && !actual.error && <p className={s.cargando} role="status">Cargando tus reservas…</p>}
+      {actual.reservas === null && !actual.error && <p className={ui.cargando} role="status">Cargando tus reservas…</p>}
       {actual.error && <FalloDeCarga texto="No pudimos cargar tus reservas." onReintentar={actual.recargar} />}
       {actual.reservas && (
         <Lista key={verRecibidas} reservas={actual.reservas} ahora={ahora} recibidas={verRecibidas} usuario={usuario} abrir={abrir} onCambio={actual.recargar} />

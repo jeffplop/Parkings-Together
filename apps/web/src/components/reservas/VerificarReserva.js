@@ -39,7 +39,7 @@ export default function VerificarReserva() {
     if (usuario !== undefined) api.reservas.verificar(id).then(setRespuesta);
   }, [usuario, id, lectura]);
 
-  if (!respuesta) return <p className={s.cargando} role="status">Revisando la reserva…</p>;
+  if (!respuesta) return <p className={ui.cargando} role="status">Revisando la reserva…</p>;
 
   if (!respuesta.success) {
     const noExiste = respuesta.status === 404;

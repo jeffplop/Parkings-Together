@@ -9,7 +9,6 @@
 @keyframes fa-spin { to { transform: rotate(360deg); } }
 .fa-arrow-left::before { content: '\f060'; }
 .fa-arrow-right::before { content: '\f061'; }
-.fa-arrow-right-arrow-left::before { content: '\f0ec'; }
 .fa-arrow-right-from-bracket::before { content: '\f08b'; }
 .fa-arrow-up::before { content: '\f062'; }
 .fa-arrows-rotate::before { content: '\f021'; }
@@ -18,7 +17,6 @@
 .fa-bicycle::before { content: '\f206'; }
 .fa-bolt::before { content: '\f0e7'; }
 .fa-building::before { content: '\f1ad'; }
-.fa-calculator::before { content: '\f1ec'; }
 .fa-calendar::before { content: '\f133'; }
 .fa-calendar-check::before { content: '\f274'; }
 .fa-calendar-day::before { content: '\f783'; }
@@ -66,13 +64,10 @@
 .fa-id-card::before { content: '\f2c2'; }
 .fa-inbox::before { content: '\f01c'; }
 .fa-key::before { content: '\f084'; }
-.fa-layer-group::before { content: '\f5fd'; }
 .fa-lightbulb::before { content: '\f0eb'; }
 .fa-list-check::before { content: '\f0ae'; }
-.fa-list-ol::before { content: '\f0cb'; }
 .fa-location-crosshairs::before { content: '\f601'; }
 .fa-location-dot::before { content: '\f3c5'; }
-.fa-location-pin::before { content: '\f041'; }
 .fa-lock::before { content: '\f023'; }
 .fa-magnifying-glass::before { content: '\f002'; }
 .fa-magnifying-glass-location::before { content: '\f689'; }
@@ -110,9 +105,7 @@
 .fa-spinner::before { content: '\f110'; }
 .fa-square-parking::before { content: '\f540'; }
 .fa-star::before { content: '\f005'; }
-.fa-star-half-stroke::before { content: '\f5c0'; }
 .fa-stopwatch::before { content: '\f2f2'; }
-.fa-tag::before { content: '\f02b'; }
 .fa-trash::before { content: '\f1f8'; }
 .fa-triangle-exclamation::before { content: '\f071'; }
 .fa-trophy::before { content: '\f091'; }
