@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useUsuario } from '../../hooks/useUsuario';
 import { api, mensajeDeError } from '../../lib/api';
 import { pesos } from '../../lib/formato';
@@ -26,6 +26,7 @@ const RESULTADOS = {
 
 /** Cómo terminó un pago con Webpay. El estado viene del servidor, nunca de la URL. */
 export default function ResultadoPago() {
+  const router = useRouter();
   const id = useSearchParams().get('pago');
   const usuario = useUsuario();
   const [estado, setEstado] = useState('consultando');
@@ -72,7 +73,7 @@ export default function ResultadoPago() {
     setOcupado(true);
     const res = await api.pagos.efectivo(pago.reserva_id);
     setOcupado(false);
-    if (res.success) window.location.assign('/reservas');
+    if (res.success) router.push('/reservas');
     else setError(mensajeDeError(res));
   }
 

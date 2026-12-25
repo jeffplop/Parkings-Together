@@ -2,9 +2,9 @@
 import { useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { supabase } from '@parkings/supabase-db';
 import { useAvisos } from '../hooks/useAvisos';
 import { useUsuario } from '../hooks/useUsuario';
+import { salir } from '../lib/salir';
 import ui from './ui/ui.module.css';
 import Logo from './marco/Logo';
 import s from './marco/marco.module.css';
@@ -46,11 +46,6 @@ export default function Navbar() {
     </li>
   );
 
-  async function cerrarSesion() {
-    await supabase.auth.signOut();
-    window.location.assign('/'); // carga completa: no queda nada de la cuenta en memoria
-  }
-
   return (
     <header className={`main-navbar ${s.barra}`}>
       <a href="#contenido" className={s.saltar}>Saltar al contenido</a>
@@ -81,7 +76,7 @@ export default function Navbar() {
         {usuario && (
           <>
             <ul>{CUENTA.map((e) => enlace(e, true))}</ul>
-            <button type="button" className={s.salir} onClick={cerrarSesion}>
+            <button type="button" className={s.salir} onClick={() => salir()}>
               <i className="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Cerrar sesión
             </button>
           </>

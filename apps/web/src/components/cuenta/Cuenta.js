@@ -5,6 +5,7 @@ import { supabase } from '@parkings/supabase-db';
 import { correoValido, mensajeDeAcceso } from '../../lib/acceso';
 import { api, mensajeDeError } from '../../lib/api';
 import { descargar } from '../../lib/descargar';
+import { salir } from '../../lib/salir';
 import CampoClave from '../acceso/CampoClave';
 import Aviso from '../ui/Aviso';
 import Campo from '../ui/Campo';
@@ -70,8 +71,7 @@ function CerrarCuenta({ correo }) {
       setCerrando(false);
       return setError(rechazo ? mensajeDeAcceso(rechazo) : mensajeDeError(res, 'No pudimos cerrar tu cuenta. Inténtalo de nuevo.'));
     }
-    await supabase.auth.signOut({ scope: 'local' });
-    return window.location.assign('/');
+    return salir({ scope: 'local' }); // la cuenta ya no existe: solo se borra de este navegador
   }
 
   return (
