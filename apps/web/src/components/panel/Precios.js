@@ -39,8 +39,8 @@ export default function Precios({ valor, onCambio, punto, plan, error }) {
       </div>
       <p className={ui.ayuda} role="status">{sugerencia ?? (punto ? 'Comparamos con los lugares cercanos.' : 'Marca la ubicación para poder comparar con los lugares cercanos.')}</p>
       <div className={s.par}>
-        <Campo etiqueta="Precio por día (opcional)" name="pricePerDay" value={valor.dia} onChange={cambiar('dia')} ayuda="Se aplica por cada 24 horas completas." {...importe} />
-        <Campo etiqueta="Precio por minuto (opcional)" name="pricePerMinute" value={valor.minuto} onChange={cambiar('minuto')} ayuda="Sin él, una fracción se cobra como hora completa." {...importe} step="any" />
+        <Campo etiqueta="Precio por día (opcional)" name="pricePerDay" value={valor.dia} onChange={cambiar('dia')} ayuda="Lo máximo que se cobra por 24 horas." {...importe} />
+        <Campo etiqueta="Precio por minuto (opcional)" name="pricePerMinute" value={valor.minuto} onChange={cambiar('minuto')} ayuda="Sin él, los minutos se cobran en proporción a la hora." {...importe} step="any" />
       </div>
       {tarifas.precio_hora && (
         <table className={s.tabla}>

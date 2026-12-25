@@ -8,11 +8,10 @@ import s from './reserva.module.css';
 const DIA = 1440;
 const MAXIMO = 31 * DIA;
 
-/** De cuánto en cuánto tiene sentido alargar la reserva: por debajo de eso se paga igual. */
+/** De cuánto en cuánto se alarga la reserva. Lo que solo tiene precio por día se arrienda por día. */
 function saltoDe({ price_per_minute, precio_hora, price_per_day }) {
   if (price_per_minute) return 15;
-  if (precio_hora) return 60;
-  return price_per_day ? DIA : 30;
+  return price_per_day && !precio_hora ? DIA : 30;
 }
 
 function atajosDe(lugar) {
