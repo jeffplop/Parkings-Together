@@ -51,9 +51,9 @@ const config = [
     rules: { 'no-console': 'off' },
   },
 
-  // Scripts y configuración de Node en la raíz.
+  // Scripts y configuración de Node.
   {
-    files: ['*.js', '*.mjs', 'seed.mjs', 'jest.setup.js'],
+    files: ['*.js', '*.mjs', '**/scripts/**'],
     rules: { 'no-console': 'off' },
   },
 

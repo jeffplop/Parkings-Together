@@ -1,3 +1,5 @@
+-- HISTÓRICO: ya está incluido en 000_esquema_base.sql. No volver a ejecutarlo (ver README.md).
+
 -- 005_align_estacionamientos.sql
 -- Objetivo: alinear la tabla `public.estacionamientos` de PRODUCCIÓN con lo que
 -- el código de apps/web espera (POST/PATCH en app/api/mapas/search/route.js).

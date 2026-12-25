@@ -1,3 +1,5 @@
+-- HISTÓRICO: ya está incluido en 000_esquema_base.sql. No volver a ejecutarlo (ver README.md).
+
 -- 007_reservas_pro.sql
 -- Sistema de RESERVAS PROFESIONALES (reserva anticipada por ventana de tiempo).
 -- Idempotente. Ejecutar en Supabase → SQL Editor DESPUÉS de 004/005/006.

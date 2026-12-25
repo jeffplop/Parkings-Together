@@ -1,3 +1,5 @@
+-- HISTÓRICO: ya está incluido en 000_esquema_base.sql. No volver a ejecutarlo (ver README.md).
+
 -- 013_obtener_resenas.sql
 -- ============================================================================
 -- CAUSA RAÍZ del bug "Estacionamiento no encontrado":

@@ -1,3 +1,5 @@
+-- HISTÓRICO: ya está incluido en 000_esquema_base.sql. No volver a ejecutarlo (ver README.md).
+
 -- ╔══════════════════════════════════════════════════════════════╗
 -- ║  PARKINGS TOGETHER — Migración MÍNIMA                       ║
 -- ║  SOLO crea la tabla perfiles (NO toca tablas existentes)     ║
