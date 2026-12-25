@@ -25,7 +25,7 @@ export default function Ingresos({ reservas, plan }) {
       {meses.length === 0 ? (
         <p className={s.sinDatos}>Aquí verás lo que recibes cada mes, con la comisión descontada.</p>
       ) : (
-        <div className={s.tablaCaja}>
+        <div className={s.tablaCaja} role="region" aria-label="Ingresos por mes" tabIndex={0}>
           <table className={s.tabla}>
             <thead><tr><th scope="col">Mes</th><th scope="col">Reservas</th><th scope="col">Pagado</th><th scope="col">Comisión</th><th scope="col">Recibes</th></tr></thead>
             <tbody>

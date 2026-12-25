@@ -1,13 +1,13 @@
-import { test, expect, esperarHidratacion } from './apoyo';
+import { test, expect, abrir } from './apoyo';
 
 // Una CSP mal armada deja el sitio en blanco sin que falle ninguna prueba unitaria
 // ni el build. Por eso se comprueba con un navegador real, página por página.
 
 const ESTATICAS = [
-  '/', '/mapa', '/auth', '/premium', '/ranking', '/reservas', '/mensajes', '/profile',
+  '/', '/mapa', '/auth', '/auth/nueva-clave', '/premium', '/ranking', '/reservas', '/mensajes', '/profile',
   '/dashboard', '/verificar', '/pago/resultado', '/privacidad', '/terminos', '/api-docs', '/no-existe',
 ];
-const DINAMICAS = ['/estacionamiento/1'];
+const DINAMICAS = ['/estacionamiento/2'];
 
 // Las dos formas habituales de un XSS: un <script> en línea y un atributo onerror.
 const inyectar = (page) =>
@@ -23,9 +23,8 @@ const inyectar = (page) =>
   });
 
 for (const ruta of [...ESTATICAS, ...DINAMICAS]) {
-  test(`${ruta} carga sin bloqueos y con la CSP activa`, async ({ page, servidor, fallas }) => {
-    const respuesta = await page.goto(ruta);
-    await esperarHidratacion(page);
+  test(`${ruta} carga sin bloqueos y con la CSP activa`, async ({ page, fallas }) => {
+    const respuesta = await abrir(page, ruta);
     await page.waitForLoadState('networkidle');
     expect(fallas).toEqual([]);
 

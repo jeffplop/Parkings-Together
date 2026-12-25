@@ -49,7 +49,9 @@
 @media (max-width: 760px) {
   .pagina { display: flex; flex-direction: column; }
   .lista { flex: 1; border: 0; }
-  .sinElegir, .enHilo .lista { display: none; }
+  .sinElegir, .enHilo .lista > :not(h1) { display: none; }
+  .enHilo .lista { flex: none; overflow: visible; }
+  .enHilo .lista h1 { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .hilo { flex: 1; }
   .hilo header, .mensajes, .redactar { padding-inline: 16px; }
   .volver { display: grid; }

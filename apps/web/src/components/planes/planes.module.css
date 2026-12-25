@@ -9,8 +9,8 @@
 .planes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 20px; }
 .plan { display: flex; flex-direction: column; max-width: 520px; padding: 24px; background: var(--superficie); border: 1px solid var(--linea); border-radius: 18px; color: var(--texto-2); }
 .destacado { border-color: var(--azul-vivo); }
-.plan h3 { font-size: 1.2rem; }
-.plan h3 i { margin-right: 6px; color: var(--azul-claro); }
+.plan h2 { font-size: 1.2rem; }
+.plan h2 i { margin-right: 6px; color: var(--azul-claro); }
 .lema { margin-top: 4px; color: var(--texto-3); font-size: 0.9rem; }
 .precio { margin-top: 18px; color: var(--texto-3); }
 .precio strong { color: var(--ambar); font-size: 2rem; letter-spacing: -0.02em; }

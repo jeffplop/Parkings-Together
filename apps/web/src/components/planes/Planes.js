@@ -23,7 +23,7 @@ function Tarjeta({ plan, ciclo, actual, enVenta, activando, onElegir }) {
   const texto = actual ? 'Tu plan actual' : activando ? 'Activando…' : precio === 0 ? 'Usar el plan gratuito' : enVenta ? 'Probar gratis' : 'Todavía no está a la venta';
   return (
     <article className={`${s.plan} ${plan.destacado ? s.destacado : ''}`}>
-      <h3><i className={`fa-solid ${plan.icon}`} aria-hidden="true"></i> {plan.nombre}</h3>
+      <h2><i className={`fa-solid ${plan.icon}`} aria-hidden="true"></i> {plan.nombre}</h2>
       <p className={s.lema}>{plan.tagline}</p>
       <p className={s.precio}>
         <strong>{precio === 0 ? 'Gratis' : pesos(precio)}</strong>

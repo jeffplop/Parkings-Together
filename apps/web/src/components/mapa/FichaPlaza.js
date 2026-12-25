@@ -35,7 +35,7 @@ export default function FichaPlaza({ lugar, minutos, usuario, favoritos, onCerra
 
       <div className={s.fichaCuerpo}>
         <div>
-          <h2 ref={titulo} tabIndex={-1}>{lugar.nombre}</h2>
+          <h1 ref={titulo} tabIndex={-1}>{lugar.nombre}</h1>
           <p className={s.datos}>
             {lugar.comuna && <span><i className="fa-solid fa-location-dot" aria-hidden="true"></i> {lugar.comuna}</span>}
             {lugar.km !== undefined && lugar.km > 0.02 && <span>{lugar.km < 2.5 ? `${minutosAPie(lugar.km)} min a pie` : `a ${textoDistancia(lugar.km)}`}</span>}
@@ -51,7 +51,7 @@ export default function FichaPlaza({ lugar, minutos, usuario, favoritos, onCerra
         <AccionesLugar lugar={lugar} usuario={usuario} />
 
         <section aria-labelledby="titulo-resenas">
-          <h3 id="titulo-resenas">Reseñas{resumen?.total > 0 && ` (${resumen.total})`}</h3>
+          <h2 id="titulo-resenas">Reseñas{resumen?.total > 0 && ` (${resumen.total})`}</h2>
           {cargando && <p role="status">Cargando reseñas…</p>}
           {error && <FalloDeCarga texto="No pudimos cargar las reseñas." onReintentar={reintentar} />}
           {!cargando && !error && <Resenas resenas={resenas.slice(0, 3)} />}

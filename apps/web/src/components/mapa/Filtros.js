@@ -29,7 +29,7 @@ function EnTodoChile({ onBuscar }) {
         onBuscar(Object.fromEntries(new FormData(e.currentTarget)));
       }}
     >
-      <h3>Buscar en todo Chile</h3>
+      <h2>Buscar en todo Chile</h2>
       <label className={ui.etiqueta} htmlFor="filtro-region">Región</label>
       <select id="filtro-region" name="region" className={ui.campo} value={region} onChange={(e) => setRegion(e.target.value)}>
         <option value="">Todas</option>

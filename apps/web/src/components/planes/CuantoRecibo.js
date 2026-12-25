@@ -23,12 +23,12 @@ export default function CuantoRecibo({ ciclo }) {
 
   return (
     <section className={s.calculadora}>
-      <h2>¿Cuánto recibes cada mes?</h2>
+      <h2 id="titulo-recibes">¿Cuánto recibes cada mes?</h2>
       <div className={s.controles}>
         <Deslizador etiqueta="Reservas al mes" valor={reservas} texto={String(reservas)} onCambio={setReservas} min={1} max={150} />
         <Deslizador etiqueta="Valor promedio de cada una" valor={valor} texto={pesos(valor)} onCambio={setValor} min={1000} max={30000} step={500} />
       </div>
-      <div className={s.tablaCaja}>
+      <div className={s.tablaCaja} role="region" aria-labelledby="titulo-recibes" tabIndex={0}>
         <table>
           <thead>
             <tr><th scope="col">Plan</th><th scope="col">Comisión</th><th scope="col">Mensualidad</th><th scope="col">Recibes</th></tr>

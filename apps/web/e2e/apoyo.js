@@ -1,54 +1,67 @@
 import { test as base, expect } from '@playwright/test';
+import { API, TABLAS, USUARIO } from './datos.mjs';
 
-// Reemplazo de los servicios externos. Cada prueba parte con esta base y puede
-// ajustar `servidor.tablas` / `servidor.rpc` para su caso.
+// Lo que toda prueba necesita: ningún servicio real, y un registro de lo que la página pidió.
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-
-const PLAZAS = [
-  { id: 1, nombre: 'Plaza Providencia', direccion: 'Av. Providencia 1234', comuna: 'Providencia', latitud: -33.4263, longitud: -70.6171, precio: 1500, rating: 4.8, activo: true, es_pmr: false, propietario_id: 'u-dueno' },
-  { id: 2, nombre: 'Plaza Ñuñoa', direccion: 'Irarrázaval 3000', comuna: 'Ñuñoa', latitud: -33.4545, longitud: -70.6033, precio: 1200, rating: 4.5, activo: true, es_pmr: true, propietario_id: 'u-dueno' },
-];
 
 const json = (route, cuerpo, status = 200) =>
   route.fulfill({
     status,
     contentType: 'application/json',
-    headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-range': '0-0/*' },
+    headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
     body: JSON.stringify(cuerpo),
   });
 
+/** Sesión como la guarda Supabase en el navegador. La clave lleva el comienzo de su dominio. */
+function guardarSesion(context, vence = Math.floor(Date.now() / 1000) + 3600) {
+  const datos = Buffer.from(JSON.stringify({ sub: USUARIO.id, exp: vence })).toString('base64url');
+  const sesion = { access_token: `eyJhbGciOiJIUzI1NiJ9.${datos}.firma`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: vence, user: USUARIO };
+  return context.addInitScript((valor) => localStorage.setItem('sb-localhost-auth-token', valor), JSON.stringify(sesion));
+}
+
 export const test = base.extend({
-  servidor: async ({ context, baseURL }, use) => {
-    const servidor = { tablas: { estacionamientos: PLAZAS }, rpc: {}, api: {}, externos: new Set() };
+  /** `test.use({ sesion: true })` entra como Ana y simula también las rutas de /api. */
+  sesion: [false, { option: true }],
 
-    await context.route(
-      (url) => url.origin !== new URL(baseURL).origin,
-      async (route) => {
-        const req = route.request();
-        const url = new URL(req.url());
-        servidor.externos.add(url.origin);
-        if (req.method() === 'OPTIONS') return json(route, {});
+  /**
+   * Está siempre activo. `api` se puede cambiar en cada prueba. `pedidos` guarda lo que la página envió a /api, y
+   * `externos`, los sitios ajenos que intentó consultar.
+   */
+  servidor: [async ({ context, baseURL, sesion }, usar) => {
+    const servidor = { api: { ...(sesion && API) }, pedidos: [], externos: new Set() };
+    const propio = new URL(baseURL).origin;
+    if (sesion) await guardarSesion(context);
 
-        const rest = url.pathname.match(/^\/rest\/v1\/(rpc\/)?([^/]+)/);
-        if (rest) {
-          const [, esRpc, nombre] = rest;
-          const datos = (esRpc ? servidor.rpc : servidor.tablas)[nombre] ?? [];
-          const uno = (req.headers().accept ?? '').includes('vnd.pgrst.object');
-          return json(route, uno && Array.isArray(datos) ? (datos[0] ?? null) : datos);
-        }
-        if (url.pathname.startsWith('/auth/v1/')) return json(route, { message: 'sin sesión' }, 401);
-        if (req.resourceType() === 'image') return route.fulfill({ contentType: 'image/png', body: PIXEL });
-        if (/geojs|ipwho/.test(url.host)) return json(route, { success: true, latitude: '-33.45', longitude: '-70.66' });
-        if (/nominatim/.test(url.host)) return json(route, []);
-        return route.fulfill({ status: 200, contentType: 'text/plain', body: '' });
-      },
-    );
-    await use(servidor);
-  },
+    await context.route((url) => url.origin !== propio, (route) => {
+      const pedido = route.request();
+      const url = new URL(pedido.url());
+      servidor.externos.add(url.host);
+      if (pedido.method() === 'OPTIONS') return json(route, {});
+      const [, tabla] = url.pathname.match(/^\/rest\/v1\/(\w+)/) ?? [];
+      if (tabla) {
+        const filas = TABLAS[tabla] ?? [];
+        return json(route, pedido.headers().accept?.includes('vnd.pgrst.object') ? filas[0] : filas);
+      }
+      if (url.pathname.startsWith('/auth/v1/')) return sesion ? json(route, USUARIO) : json(route, { message: 'sin sesión' }, 401);
+      if (pedido.resourceType() === 'image') return route.fulfill({ contentType: 'image/png', body: PIXEL });
+      if (/geojs|ipwho/.test(url.host)) return json(route, { success: true, latitude: '-33.45', longitude: '-70.66' });
+      return route.fulfill({ contentType: 'text/javascript', body: '' });
+    });
 
-  // Todo lo que una página nunca debería producir: bloqueos de la CSP y errores de JS.
-  fallas: async ({ page }, use) => {
+    await context.route((url) => url.origin === propio && url.pathname.startsWith('/api/'), (route) => {
+      const pedido = route.request();
+      const url = new URL(pedido.url());
+      const ruta = `${pedido.method()} ${url.pathname}`;
+      const cuerpo = pedido.postDataJSON();
+      servidor.pedidos.push({ ruta, cuerpo });
+      return servidor.api[ruta] ? json(route, servidor.api[ruta](url.searchParams, cuerpo)) : route.continue();
+    });
+    await usar(servidor);
+  }, { auto: true }],
+
+  /** Lo que una página nunca debería producir: bloqueos de la CSP y errores de JavaScript. */
+  fallas: async ({ page }, usar) => {
     const fallas = [];
     await page.addInitScript(() => {
       document.addEventListener('securitypolicyviolation', (e) => {
@@ -57,15 +70,18 @@ export const test = base.extend({
     });
     page.on('console', (m) => { if (m.text().startsWith('[CSP]')) fallas.push(m.text()); });
     page.on('pageerror', (e) => fallas.push(`[JS] ${e.message}`));
-    await use(fallas);
+    await usar(fallas);
   },
 });
 
-/** Espera a que React tome control de la página: si la CSP bloquea sus scripts, no ocurre. */
-export const esperarHidratacion = (page) =>
-  page.waitForFunction(() => {
+/** Abre una página y espera a que React tome el control: si la CSP bloquea sus scripts, no ocurre. */
+export async function abrir(page, ruta) {
+  const respuesta = await page.goto(ruta);
+  await page.waitForFunction(() => {
     const nav = document.querySelector('.main-navbar');
     return Boolean(nav) && Object.keys(nav).some((k) => k.startsWith('__reactProps'));
   });
+  return respuesta;
+}
 
 export { expect };

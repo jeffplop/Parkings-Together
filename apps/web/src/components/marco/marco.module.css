@@ -94,7 +94,8 @@
 
 @media (max-width: 900px) {
   .barra { height: 58px; padding: 0 14px; }
-  .enlaces, .nombre { display: none; }
+  .enlaces { display: none; }
+  .nombre { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .abrir:not(.cuenta) { display: flex; }
   .soloTelefono, .punto { display: block; }
   .menu { inset: 64px 12px auto auto; }
