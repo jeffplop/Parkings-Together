@@ -45,8 +45,12 @@ export function paraCampoFecha(fecha) {
   return f.toISOString().slice(0, 16);
 }
 
+/** Lo que se lee en vez del nombre de quien cerró su cuenta. */
+export const CUENTA_CERRADA = 'Cuenta cerrada';
+
 /** "Juan Pérez Soto" → "Juan P." Nunca se publica el apellido completo. */
 export function nombreCorto(nombre, apellido) {
+  if (nombre === CUENTA_CERRADA) return nombre;
   const partes = `${nombre || ''} ${apellido || ''}`.trim().split(/\s+/).filter(Boolean);
   if (partes.length === 0) return 'Usuario';
   return partes.length === 1 ? partes[0] : `${partes[0]} ${partes[1][0].toUpperCase()}.`;

@@ -12,7 +12,7 @@ const excepcion = (message) => ({ data: null, error: { code: 'P0001', message } 
 
 export function crearBd(inicial = {}) {
   const tablas = {
-    reservas: [], payments: [], estacionamientos: [], perfiles: [], spot_locks: [], vehiculos: [], conversaciones: [], mensajes: [],
+    reservas: [], payments: [], estacionamientos: [], perfiles: [], spot_locks: [], vehiculos: [], favoritos: [], conversaciones: [], mensajes: [],
     ...structuredClone(inicial),
   };
   const duenio = (estacionamientoId) => tablas.estacionamientos.find((e) => e.id === estacionamientoId)?.user_id ?? null;
@@ -27,6 +27,7 @@ export function crearBd(inicial = {}) {
     spot_locks: (uid) => (l) => l.user_id === uid,
     estacionamientos: () => () => true,
     vehiculos: (uid) => (v) => v.user_id === uid,
+    favoritos: (uid) => (f) => f.user_id === uid,
     conversaciones: (uid) => (c) => participa(c, uid),
     mensajes: (uid) => (m) => participa(tablas.conversaciones.find((c) => c.id === m.conversacion_id), uid),
   };
@@ -54,6 +55,7 @@ export function crearBd(inicial = {}) {
       let valores;
       let orden;
       let maximo = Infinity;
+      let pideLugar = false; // ¿el select incluye el estacionamiento de cada fila?
       const leer = (fila, columna) => {
         const [base, clave] = columna.split('->>');
         return clave ? fila[base]?.[clave] : fila[base];
@@ -87,7 +89,7 @@ export function crearBd(inicial = {}) {
         }
         if (orden) filas.sort((a, b) => (a[orden.columna] < b[orden.columna] ? -1 : 1) * (orden.ascending ? 1 : -1));
         const conRelacion = filas.slice(0, maximo).map((f) =>
-          'estacionamiento_id' in f ? { ...f, estacionamiento: tablas.estacionamientos.find((e) => e.id === f.estacionamiento_id) ?? null } : f,
+          pideLugar && 'estacionamiento_id' in f ? { ...f, estacionamiento: tablas.estacionamientos.find((e) => e.id === f.estacionamiento_id) ?? null } : f,
         );
         return { data: structuredClone(conRelacion), error: null };
       }
@@ -99,7 +101,7 @@ export function crearBd(inicial = {}) {
       };
 
       const consulta = {
-        select: () => consulta,
+        select: (columnas = '*') => { pideLugar ||= /estacionamientos?[:!(]/.test(columnas); return consulta; },
         insert: (v) => { accion = 'insert'; valores = v; return consulta; },
         update: (v) => { accion = 'update'; valores = v; return consulta; },
         upsert: (v) => {
@@ -206,6 +208,18 @@ export function crearBd(inicial = {}) {
     return {
       from,
       rpc: async (nombre, args) => RPC[nombre](args),
+      storage: {
+        from: (deposito) => ({
+          list: async (carpeta, { limit = 100 } = {}) => {
+            const inicio = `${deposito}/${carpeta}/`;
+            return { data: [...bd.fotos].filter((f) => f.startsWith(inicio)).slice(0, limit).map((f) => ({ name: f.slice(inicio.length) })), error: null };
+          },
+          remove: async (rutas) => {
+            for (const ruta of rutas) bd.fotos.delete(`${deposito}/${ruta}`);
+            return { data: [], error: null };
+          },
+        }),
+      },
       auth: {
         getUser: async () => ({ data: { user: uid ? { id: uid } : null } }),
         admin: {
@@ -214,6 +228,10 @@ export function crearBd(inicial = {}) {
             const cuenta = { id: randomUUID(), email, user_metadata };
             bd.cuentas.push(cuenta);
             return { data: { user: cuenta }, error: null };
+          },
+          async deleteUser(id, soloVaciar) {
+            bd.cerradas.push({ id, soloVaciar });
+            return { data: {}, error: null };
           },
         },
       },
@@ -224,8 +242,11 @@ export function crearBd(inicial = {}) {
     tablas,
     /** Fallas a provocar: { tabla, accion, error }. */
     fallas: [],
-    /** Cuentas de Supabase Auth. */
+    /** Cuentas de Supabase Auth, y las que se cerraron. */
     cuentas: [],
+    cerradas: [],
+    /** Fotos guardadas: "deposito/carpeta/archivo". */
+    fotos: new Set(),
     /** Cliente con RLS: `null` es una visita sin sesión. */
     como: (uid) => cliente(uid),
     /** Cliente con la clave de servicio: ve y escribe todo. */

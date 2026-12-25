@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@parkings/supabase-db';
 import { api, mensajeDeError } from '../../lib/api';
-import { dia, hora } from '../../lib/formato';
+import { CUENTA_CERRADA, dia, hora } from '../../lib/formato';
 import Aviso from '../ui/Aviso';
 import FalloDeCarga from '../ui/FalloDeCarga';
 import ui from '../ui/ui.module.css';
@@ -102,7 +102,7 @@ export default function Hilo({ conversacion, usuarioId }) {
         <Link href="/mensajes" className={s.volver} aria-label="Volver a las conversaciones"><i className="fa-solid fa-arrow-left" aria-hidden="true"></i></Link>
         <div>
           <h2>{otro_nombre} <small>{soy === 'conductor' ? 'Anfitrión' : 'Conductor'}</small></h2>
-          <Link href={`/estacionamiento/${estacionamiento_id}`}>{estacionamiento_nombre}</Link>
+          {estacionamiento_id ? <Link href={`/estacionamiento/${estacionamiento_id}`}>{estacionamiento_nombre}</Link> : <small>{estacionamiento_nombre}</small>}
         </div>
       </header>
 
@@ -127,7 +127,9 @@ export default function Hilo({ conversacion, usuarioId }) {
         <div ref={final}></div>
       </div>
 
-      <Redactar rapidos={RAPIDOS[soy]} onEnviar={enviar} />
+      {otro_nombre === CUENTA_CERRADA
+        ? <p className={s.cerrada}>Esta persona cerró su cuenta y ya no recibe mensajes.</p>
+        : <Redactar rapidos={RAPIDOS[soy]} onEnviar={enviar} />}
     </section>
   );
 }

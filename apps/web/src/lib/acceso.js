@@ -24,8 +24,11 @@ const REQUISITOS = [
 export const requisitosDeClave = (clave) => REQUISITOS.map(([texto, regla]) => ({ texto, cumple: regla.test(clave ?? '') }));
 export const claveValida = (clave) => REQUISITOS.every(([, regla]) => regla.test(clave ?? ''));
 export const correoValido = (correo) => CORREO.test(correo ?? '');
+export const telefonoValido = (telefono) => TELEFONO.test(telefono ?? '');
 
 const limpio = (texto) => String(texto ?? '').trim().replace(/\s+/g, ' ');
+/** Mensaje si el nombre se hace pasar por la plataforma; undefined si está bien. */
+export const errorDeSuplantacion = (nombre) => (SUPLANTA.test(nombre) ? 'Usa tu nombre real: ese puede confundir a otras personas.' : undefined);
 const nombreValido = (texto) => texto.length >= 2 && texto.length <= 60;
 
 /**
@@ -51,10 +54,11 @@ export function leerRegistro(cuerpo) {
   if (!ROLES.includes(rol)) errores.rol = 'Elige qué quieres hacer.';
   if (!nombreValido(datos.nombre)) errores.nombre = 'Escribe tu nombre.';
   if (!nombreValido(datos.apellido)) errores.apellido = 'Escribe tu apellido.';
-  if (SUPLANTA.test(`${datos.nombre} ${datos.apellido}`)) errores.nombre = 'Usa tu nombre real: ese puede confundir a otras personas.';
+  const suplanta = errorDeSuplantacion(`${datos.nombre} ${datos.apellido}`);
+  if (suplanta) errores.nombre = suplanta;
   if (!correoValido(datos.email)) errores.email = 'Escribe un correo válido.';
   if (!claveValida(datos.password)) errores.password = 'La contraseña no cumple con todo lo pedido.';
-  if (datos.telefono && !TELEFONO.test(datos.telefono)) errores.telefono = 'Escribe el teléfono solo con números, por ejemplo +56 9 1234 5678.';
+  if (datos.telefono && !telefonoValido(datos.telefono)) errores.telefono = 'Escribe el teléfono solo con números, por ejemplo +56 9 1234 5678.';
   if (datos.patente === undefined) errores.patente = 'Escribe la patente completa, sin espacios.';
   if (acepta_terminos !== true) errores.acepta_terminos = 'Para crear tu cuenta tienes que aceptar los términos.';
   return { datos, errores };

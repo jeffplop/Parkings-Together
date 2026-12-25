@@ -1,17 +1,11 @@
+import { descargar } from '../../lib/descargar';
 import { mesYAnio, pesos } from '../../lib/formato';
 import { ingresosPorMes, planillaDeIngresos } from '../../lib/ingresos';
 import ui from '../ui/ui.module.css';
 import s from './panel.module.css';
 
-/** Descarga el detalle. La marca del principio hace que Excel lea bien los acentos. */
-function descargar(contenido) {
-  const url = URL.createObjectURL(new Blob([`\uFEFF${contenido}`], { type: 'text/csv;charset=utf-8' }));
-  const enlace = document.createElement('a');
-  enlace.href = url;
-  enlace.download = 'ingresos-parkings-together.csv';
-  enlace.click();
-  URL.revokeObjectURL(url);
-}
+/** Con esta marca al principio, Excel lee bien los acentos. */
+const MARCA_UTF8 = '\uFEFF';
 
 /** Lo que recibió el anfitrión, mes a mes. */
 export default function Ingresos({ reservas, plan }) {
@@ -23,7 +17,7 @@ export default function Ingresos({ reservas, plan }) {
       <div className={s.encabezado}>
         <h2 id="titulo-ingresos">Ingresos</h2>
         {meses.length > 0 && (
-          <button type="button" className={`${ui.boton} ${ui.secundario} ${ui.compacto}`} onClick={() => descargar(planillaDeIngresos(reservas, plan))}>
+          <button type="button" className={`${ui.boton} ${ui.secundario} ${ui.compacto}`} onClick={() => descargar('ingresos-parkings-together.csv', MARCA_UTF8 + planillaDeIngresos(reservas, plan), 'text/csv')}>
             <i className="fa-solid fa-download" aria-hidden="true"></i> Descargar detalle
           </button>
         )}

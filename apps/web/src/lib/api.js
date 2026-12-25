@@ -151,6 +151,10 @@ export const api = {
   },
   cuenta: {
     crear: (datos) => pedir('/api/auth/signup', { method: 'POST', body: datos }),
+    /** Todo lo que se guarda de la persona. */
+    datos: () => pedir('/api/cuenta'),
+    /** Exige haber escrito la contraseña hace menos de 5 minutos. */
+    cerrar: () => pedir('/api/cuenta', { method: 'DELETE' }),
   },
   premium: {
     estado: () => pedir(PREMIUM),
