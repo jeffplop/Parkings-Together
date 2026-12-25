@@ -1,0 +1,56 @@
+/* Escritorio: lista e hilo lado a lado. Teléfono: uno u otro, según la dirección. */
+.pagina { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; border-top: 1px solid rgba(148, 163, 184, 0.16); }
+
+.lista { overflow-y: auto; background: #0b1220; border-right: 1px solid rgba(148, 163, 184, 0.16); }
+.lista h1 { padding: 20px 18px 12px; color: #f8fafc; font-size: 1.3rem; font-weight: 800; }
+.lista ul { list-style: none; }
+.conversacion { display: flex; gap: 12px; padding: 13px 18px; border-left: 3px solid transparent; color: #a3b1c6; font-size: 0.87rem; }
+.conversacion:hover { background: rgba(148, 163, 184, 0.08); }
+.conversacion[aria-current] { background: rgba(37, 99, 235, 0.18); border-left-color: #60a5fa; }
+.conversacion:focus-visible { outline-offset: -3px; }
+.inicial { display: grid; flex-shrink: 0; place-items: center; width: 42px; height: 42px; background: #1e3a8a; border-radius: 50%; color: #fff; font-size: 1.05rem; font-weight: 700; }
+.resumen { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.resumen > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resumen strong { color: #f8fafc; font-size: 0.95rem; }
+.resumen small { color: #94a3b8; font-size: 0.78rem; }
+.lado { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 0.75rem; white-space: nowrap; }
+.sinLeer { min-width: 22px; padding: 1px 7px; background: #fbbf24; border-radius: 999px; color: #1c1917; font-weight: 700; text-align: center; }
+.vacio { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 32px 22px; color: #cbd5e1; line-height: 1.6; text-align: center; }
+.vacio i { color: #60a5fa; font-size: 1.8rem; }
+.sinElegir { display: grid; place-items: center; padding: 24px; color: #a3b1c6; }
+
+.hilo { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hilo header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid rgba(148, 163, 184, 0.16); }
+.hilo header > div { min-width: 0; }
+.hilo h2 { color: #f8fafc; font-size: 1.05rem; }
+.hilo h2 small { margin-left: 6px; padding: 2px 9px; background: rgba(148, 163, 184, 0.16); border-radius: 999px; color: #cbd5e1; font-family: var(--letra-texto); font-size: 0.74rem; font-weight: 600; }
+.hilo header div a { color: #93c5fd; font-size: 0.87rem; }
+.hilo header div a:hover { text-decoration: underline; }
+.volver { display: none; place-items: center; width: 44px; height: 44px; margin-left: -10px; color: #e2e8f0; }
+
+.mensajes { position: relative; flex: 1; padding: 18px 20px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.consejo { max-width: 56ch; margin: 0 auto 18px; color: #a3b1c6; font-size: 0.82rem; line-height: 1.5; text-align: center; }
+.consejo i { color: #60a5fa; }
+.fila { display: flex; flex-direction: column; margin-bottom: 8px; }
+.dia { align-self: center; margin: 12px 0; padding: 3px 12px; background: rgba(148, 163, 184, 0.12); border-radius: 999px; color: #cbd5e1; font-size: 0.78rem; }
+.mio, .suyo { max-width: min(78%, 60ch); padding: 9px 14px; border-radius: 16px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+.mio { align-self: flex-end; background: #1d4ed8; border-bottom-right-radius: 4px; color: #fff; }
+.suyo { align-self: flex-start; background: #1b2a44; border-bottom-left-radius: 4px; color: #e8eef7; }
+.mio time, .suyo time { display: block; font-size: 0.72rem; text-align: right; opacity: 0.85; }
+.visto { color: #a3b1c6; font-size: 0.76rem; text-align: right; }
+
+.redactar { display: grid; gap: 10px; padding: 10px 20px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(148, 163, 184, 0.16); }
+.redactar form { display: flex; align-items: flex-end; gap: 10px; }
+.redactar textarea { flex: 1; max-height: 140px; resize: none; field-sizing: content; font-size: 1rem; }
+.rapidos { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.rapidos button { flex-shrink: 0; min-height: 38px; padding: 6px 14px; background: none; border: 1px solid rgba(96, 165, 250, 0.45); border-radius: 999px; color: #bfdbfe; font: inherit; font-size: 0.87rem; cursor: pointer; }
+.rapidos button:hover { background: rgba(96, 165, 250, 0.14); }
+
+@media (max-width: 760px) {
+  .pagina { display: flex; flex-direction: column; }
+  .lista { flex: 1; border: 0; }
+  .sinElegir, .enHilo .lista { display: none; }
+  .hilo { flex: 1; }
+  .hilo header, .mensajes, .redactar { padding-inline: 16px; }
+  .volver { display: grid; }
+}

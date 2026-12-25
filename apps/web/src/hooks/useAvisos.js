@@ -13,10 +13,7 @@ export function useAvisos(usuarioId) {
   const ruta = usePathname();
   const [avisos, setAvisos] = useState(NADA);
 
-  const leer = useCallback(async () => {
-    const res = await api.avisos();
-    if (res.success) setAvisos(res.data);
-  }, []);
+  const leer = useCallback(() => api.avisos().then((res) => { if (res.success) setAvisos(res.data); }), []);
 
   useEffect(() => {
     if (usuarioId) leer();
