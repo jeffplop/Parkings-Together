@@ -147,6 +147,9 @@ export const api = {
     /** Devuelve la dirección de Webpay. Para ir a pagar, usa `pagarConWebpay`. */
     iniciarWebpay: (reserva_id, amount) => pedir(`${PAGOS}/webpay/init`, { method: 'POST', body: { reserva_id, amount } }),
   },
+  cuenta: {
+    crear: (datos) => pedir('/api/auth/signup', { method: 'POST', body: datos }),
+  },
   premium: {
     estado: () => pedir(PREMIUM),
     suscribir: (plan, ciclo = 'mensual') => pedir(PREMIUM, { method: 'POST', body: { plan, ciclo } }),

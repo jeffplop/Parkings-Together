@@ -1,113 +1,63 @@
+// Archivo: apps/web/app/api/auth/signup/route.js
+//
+//  - POST  crea una cuenta. Después el navegador inicia sesión por su cuenta: la contraseña
+//    y la sesión no vuelven a pasar por aquí.
+//
+// Usa la clave de servicio porque Supabase limita los registros directos cuando no hay un
+// servidor de correo propio. Los datos se validan con las mismas reglas que el formulario.
+
 import { NextResponse } from 'next/server';
 import { getServiceSupabase } from '@parkings/supabase-db';
-import { rateLimit, clientIp } from '../../../../src/lib/rateLimit';
+import { leerRegistro, TIPOS_DE_VEHICULO, mensajeDeAcceso } from '../../../../src/lib/acceso';
+import { clientIp, rateLimit } from '../../../../src/lib/rateLimit';
+import { logSecurityEvent, serverError } from '../../../../src/lib/security';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PW_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()\-_=+[\]{};':",.<>/?`~\\|]).{8,}$/;
+export const runtime = 'nodejs';
 
-// Verifica variables de entorno críticas al arrancar el módulo para detectar
-// errores de configuración en los logs de Vercel desde el primer request.
-const MISSING_VARS = [
-  'NEXT_PUBLIC_SUPABASE_URL',
-  'NEXT_PUBLIC_SUPABASE_ANON_KEY',
-  'SUPABASE_SERVICE_ROLE_KEY',
-].filter((k) => !process.env[k]);
-
-if (MISSING_VARS.length > 0) {
-  console.error('[signup] CONFIGURACIÓN INCOMPLETA — variables faltantes:', MISSING_VARS.join(', '));
-}
+const POR_HORA = { max: 10, windowMs: 60 * 60 * 1000 };
+const fallo = (status, error, extra) => NextResponse.json({ success: false, error, ...extra }, { status });
 
 export async function POST(request) {
-  if (MISSING_VARS.length > 0) {
-    console.error('[signup] Abortando — faltan variables de entorno:', MISSING_VARS.join(', '));
-    return NextResponse.json({ error: 'Servicio de registro no disponible. Contacta al administrador.' }, { status: 503 });
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.error('[signup] falta SUPABASE_SERVICE_ROLE_KEY');
+    return fallo(503, 'No podemos crear cuentas en este momento. Inténtalo más tarde.');
   }
-
   try {
-    // Máximo 10 registros por IP por hora (mitiga creación masiva de cuentas).
-    const { ok } = rateLimit(`signup:${clientIp(request)}`, { max: 10, windowMs: 60 * 60 * 1000 });
-    if (!ok) {
-      return NextResponse.json({ error: 'Demasiados intentos. Espera unos minutos.' }, { status: 429 });
+    if (!rateLimit(`signup:${clientIp(request)}`, POR_HORA).ok) {
+      logSecurityEvent(request, 'rate_limit', { accion: 'signup' });
+      return fallo(429, 'Se crearon muchas cuentas desde tu conexión. Espera una hora.');
     }
 
-    const { email, password, nombre, apellido, rol, telefono, tipo_vehiculo, patente, empresa } = await request.json();
+    const { datos, errores } = leerRegistro(await request.json().catch(() => null));
+    if (Object.keys(errores).length > 0) return fallo(400, Object.values(errores)[0], { errores });
 
-    if (!email || !password || !nombre || !apellido || !rol) {
-      return NextResponse.json({ error: 'Faltan campos requeridos.' }, { status: 400 });
-    }
-    if (!EMAIL_RE.test(email)) return NextResponse.json({ error: 'Email inválido.' }, { status: 400 });
-    if (!PW_RE.test(password)) {
-      return NextResponse.json({ error: 'Contraseña insegura: mínimo 8 caracteres, incluye mayúscula, minúscula, número y símbolo.' }, { status: 400 });
-    }
-    if (!['cliente', 'arrendador'].includes(rol)) {
-      return NextResponse.json({ error: 'Rol inválido.' }, { status: 400 });
-    }
-
+    const { email, password, nombre, apellido, rol, telefono, empresa, tipo_vehiculo, patente } = datos;
     const admin = getServiceSupabase();
-
-    const { data: userData, error: createError } = await admin.auth.admin.createUser({
+    const { data, error } = await admin.auth.admin.createUser({
       email,
       password,
-      email_confirm: true,
-      user_metadata: { nombre, apellido, rol },
+      email_confirm: true, // sin servidor de correo no hay cómo confirmarlo: ver SECURITY.md
+      user_metadata: { nombre, apellido, rol, terminos_aceptados: new Date().toISOString() },
     });
-
-    if (createError) {
-      if (createError.message?.includes('already registered') || createError.message?.includes('already been registered')) {
-        return NextResponse.json({ error: 'Credenciales inválidas o cuenta ya existente.' }, { status: 400 });
-      }
-      console.error('[signup] createUser error:', createError.message);
-      return NextResponse.json({ error: 'No se pudo crear la cuenta.' }, { status: 400 });
+    if (error?.code === 'weak_password') return fallo(400, mensajeDeAcceso(error));
+    if (error) {
+      // No se dice si el correo ya tenía cuenta.
+      console.error('[signup] createUser:', error.code, error.message);
+      return fallo(400, 'No pudimos crear la cuenta con ese correo. Si ya tienes una, ingresa o recupera tu contraseña.');
     }
 
-    const profilePayload = {
-      id: userData.user.id,
-      nombre: `${nombre} ${apellido}`.trim(),
-      apellido: apellido || null,
-      rol,
-      telefono: telefono || null,
-      tipo_vehiculo: rol === 'cliente' ? (tipo_vehiculo || null) : null,
-      empresa: rol === 'arrendador' ? (empresa || null) : null,
-    };
+    const user_id = data.user.id;
+    const perfil = { id: user_id, nombre: `${nombre} ${apellido}`, apellido, rol, telefono, tipo_vehiculo, empresa };
+    const { error: sinPerfil } = await admin.from('perfiles').upsert(perfil, { onConflict: 'id' });
+    if (sinPerfil) console.error('[signup] perfil:', sinPerfil.message);
 
-    const { error: profileError } = await admin.from('perfiles').upsert(profilePayload, { onConflict: 'id' });
-    if (profileError) console.error('[signup] Profile error:', profileError.message);
-
-    // Si el conductor registró una patente, creamos su primer vehículo.
-    if (rol === 'cliente' && patente && String(patente).trim()) {
-      const TIPO_LABEL = { auto: 'Automóvil', moto: 'Motocicleta', bicicleta: 'Bicicleta', scooter: 'Scooter' };
-      const { error: vehError } = await admin.from('vehiculos').insert({
-        user_id: userData.user.id,
-        patente: String(patente).trim().toUpperCase(),
-        marca: TIPO_LABEL[tipo_vehiculo] || 'Vehículo',
-        modelo: '',
-        color: '',
-        es_principal: true,
-      });
-      if (vehError) console.error('[signup] Vehiculo error:', vehError.message);
+    if (patente) {
+      const vehiculo = { user_id, patente, marca: TIPOS_DE_VEHICULO[tipo_vehiculo] ?? 'Vehículo', modelo: '', color: '', es_principal: true };
+      const { error: sinVehiculo } = await admin.from('vehiculos').insert(vehiculo);
+      if (sinVehiculo) console.error('[signup] vehículo:', sinVehiculo.message);
     }
-
-    const { createClient } = await import('@supabase/supabase-js');
-    const anonClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-      { auth: { persistSession: false } }
-    );
-
-    const { data: sessionData, error: signInError } = await anonClient.auth.signInWithPassword({ email, password });
-    if (signInError) {
-      return NextResponse.json({ success: true, autoLogin: false, message: 'Cuenta creada. Inicia sesión manualmente.' });
-    }
-
-    return NextResponse.json({
-      success: true,
-      autoLogin: true,
-      session: sessionData.session,
-      user: { id: userData.user.id, email: userData.user.email, nombre, apellido, rol },
-    });
-
+    return NextResponse.json({ success: true, user: { id: user_id, email, nombre, rol } }, { status: 201 });
   } catch (err) {
-    console.error('[signup] Unexpected:', err.message);
-    return NextResponse.json({ error: 'Error interno del servidor.' }, { status: 500 });
+    return serverError(request, err);
   }
 }

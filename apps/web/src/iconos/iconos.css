@@ -45,7 +45,6 @@
 .fa-cloud-arrow-up::before { content: '\f0ee'; }
 .fa-coins::before { content: '\f51e'; }
 .fa-comment::before { content: '\f075'; }
-.fa-comment-dots::before { content: '\f4ad'; }
 .fa-comments::before { content: '\f086'; }
 .fa-credit-card::before { content: '\f09d'; }
 .fa-crown::before { content: '\f521'; }
@@ -53,7 +52,6 @@
 .fa-envelope::before { content: '\f0e0'; }
 .fa-eye::before { content: '\f06e'; }
 .fa-eye-slash::before { content: '\f070'; }
-.fa-fingerprint::before { content: '\f577'; }
 .fa-flag-checkered::before { content: '\f11e'; }
 .fa-floppy-disk::before { content: '\f0c7'; }
 .fa-gauge-high::before { content: '\f625'; }
@@ -82,13 +80,11 @@
 .fa-person-biking::before { content: '\f84a'; }
 .fa-person-walking::before { content: '\f554'; }
 .fa-peso-sign::before { content: '\e222'; }
-.fa-phone::before { content: '\f095'; }
 .fa-plug-circle-exclamation::before { content: '\e55d'; }
 .fa-plus::before { content: '\2b'; }
 .fa-power-off::before { content: '\f011'; }
 .fa-print::before { content: '\f02f'; }
 .fa-qrcode::before { content: '\f029'; }
-.fa-right-to-bracket::before { content: '\f2f6'; }
 .fa-road::before { content: '\f018'; }
 .fa-rotate-left::before { content: '\f2ea'; }
 .fa-rotate-right::before { content: '\f2f9'; }

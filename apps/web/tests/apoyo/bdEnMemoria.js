@@ -11,8 +11,13 @@ const seCruzan = (a, b) => a.fecha_inicio < b.fecha_fin && a.fecha_fin > b.fecha
 const excepcion = (message) => ({ data: null, error: { code: 'P0001', message } });
 
 export function crearBd(inicial = {}) {
-  const tablas = { reservas: [], payments: [], estacionamientos: [], perfiles: [], spot_locks: [], ...structuredClone(inicial) };
+  const tablas = {
+    reservas: [], payments: [], estacionamientos: [], perfiles: [], spot_locks: [], vehiculos: [], conversaciones: [], mensajes: [],
+    ...structuredClone(inicial),
+  };
   const duenio = (estacionamientoId) => tablas.estacionamientos.find((e) => e.id === estacionamientoId)?.user_id ?? null;
+
+  const participa = (c, uid) => Boolean(c) && (c.conductor_id === uid || c.arrendador_id === uid);
 
   // Qué filas ve cada usuario (políticas de producción).
   const visible = {
@@ -21,7 +26,12 @@ export function crearBd(inicial = {}) {
     perfiles: (uid) => (p) => p.id === uid,
     spot_locks: (uid) => (l) => l.user_id === uid,
     estacionamientos: () => () => true,
+    vehiculos: (uid) => (v) => v.user_id === uid,
+    conversaciones: (uid) => (c) => participa(c, uid),
+    mensajes: (uid) => (m) => participa(tablas.conversaciones.find((c) => c.id === m.conversacion_id), uid),
   };
+  /** De qué filas puede cambiar o borrar cada usuario: en un estacionamiento, solo su dueño. */
+  const escribible = (tabla, uid) => (tabla === 'estacionamientos' && uid !== undefined ? (e) => e.user_id === uid : () => true);
 
   /** Error que devolvería la base si se guardara `fila`, o null. */
   function conflicto(tabla, fila) {
@@ -43,6 +53,7 @@ export function crearBd(inicial = {}) {
       let accion = 'select';
       let valores;
       let orden;
+      let maximo = Infinity;
       const leer = (fila, columna) => {
         const [base, clave] = columna.split('->>');
         return clave ? fila[base]?.[clave] : fila[base];
@@ -57,7 +68,7 @@ export function crearBd(inicial = {}) {
         if (fallaForzada) return { data: null, error: fallaForzada.error };
 
         if (accion === 'insert') {
-          const filas = [].concat(valores).map((v) => ({ id: randomUUID(), created_at: new Date().toISOString(), ...v }));
+          const filas = [].concat(valores).map((v) => ({ id: randomUUID(), created_at: new Date().toISOString(), ...(tabla === 'estacionamientos' && { activo: true }), ...v }));
           for (const fila of filas) {
             const error = conflicto(tabla, fila);
             if (error) return { data: null, error };
@@ -65,7 +76,7 @@ export function crearBd(inicial = {}) {
           }
           return { data: structuredClone(filas), error: null };
         }
-        const filas = tablas[tabla].filter((f) => filtros.every((pasa) => pasa(f)));
+        const filas = tablas[tabla].filter((f) => filtros.every((pasa) => pasa(f)) && (accion === 'select' || escribible(tabla, uid)(f)));
         if (accion === 'delete') tablas[tabla] = tablas[tabla].filter((f) => !filas.includes(f));
         if (accion === 'update') {
           for (const fila of filas) {
@@ -75,7 +86,7 @@ export function crearBd(inicial = {}) {
           }
         }
         if (orden) filas.sort((a, b) => (a[orden.columna] < b[orden.columna] ? -1 : 1) * (orden.ascending ? 1 : -1));
-        const conRelacion = filas.map((f) =>
+        const conRelacion = filas.slice(0, maximo).map((f) =>
           'estacionamiento_id' in f ? { ...f, estacionamiento: tablas.estacionamientos.find((e) => e.id === f.estacionamiento_id) ?? null } : f,
         );
         return { data: structuredClone(conRelacion), error: null };
@@ -91,11 +102,25 @@ export function crearBd(inicial = {}) {
         select: () => consulta,
         insert: (v) => { accion = 'insert'; valores = v; return consulta; },
         update: (v) => { accion = 'update'; valores = v; return consulta; },
+        upsert: (v) => {
+          const previa = tablas[tabla].find((f) => f.id === v.id);
+          if (previa) filtros.push((f) => f === previa);
+          accion = previa ? 'update' : 'insert';
+          valores = v;
+          return consulta;
+        },
         delete: () => { accion = 'delete'; return consulta; },
         eq: filtrar((a, b) => a === b),
         in: filtrar((a, b) => b.includes(a)),
         lt: filtrar((a, b) => a < b),
         gt: filtrar((a, b) => a > b),
+        lte: filtrar((a, b) => a <= b),
+        gte: filtrar((a, b) => a >= b),
+        ilike: filtrar((a, patron) => {
+          const literal = patron.replace(/[.*+?^${}()|[\]]/g, '\\$&').replace(/(?<!\\)%/g, '.*');
+          return new RegExp(`^${literal}$`, 'i').test(a ?? '');
+        }),
+        limit: (n) => { maximo = n; return consulta; },
         order: (columna, { ascending = true } = {}) => { orden = { columna, ascending }; return consulta; },
         single: async () => una(true),
         maybeSingle: async () => una(false),
@@ -104,7 +129,44 @@ export function crearBd(inicial = {}) {
       return consulta;
     }
 
+    const conversacion = (id) => tablas.conversaciones.find((c) => c.id === id && participa(c, uid));
     const RPC = {
+      // Como en producción: hasta sql/017 devuelve lugares de todo el país.
+      buscar_estacionamientos_radio: () => ({ data: structuredClone(tablas.estacionamientos.filter((e) => e.activo)), error: null }),
+      obtener_resenas: ({ p_estacionamiento_id }) => ({
+        data: tablas.reservas.filter((r) => r.estacionamiento_id === p_estacionamiento_id && r.calificacion).map((r) => {
+          const autor = tablas.perfiles.find((p) => p.id === r.conductor_id);
+          return { ...r, autor_nombre: autor?.nombre, autor_apellido: autor?.apellido, autor_avatar_url: null };
+        }),
+        error: null,
+      }),
+      iniciar_conversacion({ p_estacionamiento_id: id }) {
+        const lugar = tablas.estacionamientos.find((e) => e.id === id);
+        if (!lugar?.user_id) return excepcion('Este estacionamiento no tiene un arrendador registrado');
+        const previa = tablas.conversaciones.find((c) => c.estacionamiento_id === id && c.conductor_id === uid);
+        if (previa) return { data: { ...previa }, error: null };
+        const nueva = {
+          id: randomUUID(), estacionamiento_id: id, estacionamiento_nombre: lugar.nombre, conductor_id: uid, arrendador_id: lugar.user_id,
+          conductor_nombre: tablas.perfiles.find((p) => p.id === uid)?.nombre, arrendador_nombre: tablas.perfiles.find((p) => p.id === lugar.user_id)?.nombre,
+          last_message: null, last_message_at: new Date().toISOString(), conductor_unread: 0, arrendador_unread: 0,
+        };
+        tablas.conversaciones.push(nueva);
+        return { data: { ...nueva }, error: null };
+      },
+      enviar_mensaje({ p_conversacion_id, p_body }) {
+        const c = conversacion(p_conversacion_id);
+        if (!c) return excepcion('No autorizado');
+        const mensaje = { id: randomUUID(), conversacion_id: c.id, sender_id: uid, body: p_body, created_at: new Date(Date.now() + tablas.mensajes.length).toISOString() };
+        tablas.mensajes.push(mensaje);
+        c[uid === c.conductor_id ? 'arrendador_unread' : 'conductor_unread'] += 1;
+        Object.assign(c, { last_message: p_body, last_message_at: mensaje.created_at });
+        return { data: { ...mensaje }, error: null };
+      },
+      marcar_leida({ p_conversacion_id }) {
+        const c = conversacion(p_conversacion_id);
+        if (c) c[uid === c.conductor_id ? 'conductor_unread' : 'arrendador_unread'] = 0;
+        return { data: null, error: null };
+      },
       crear_reserva_pro({ p_estacionamiento_id: id, p_fecha_inicio, p_fecha_fin }) {
         const lugar = tablas.estacionamientos.find((e) => e.id === id);
         const pedida = { fecha_inicio: p_fecha_inicio, fecha_fin: p_fecha_fin };
@@ -144,7 +206,17 @@ export function crearBd(inicial = {}) {
     return {
       from,
       rpc: async (nombre, args) => RPC[nombre](args),
-      auth: { getUser: async () => ({ data: { user: uid ? { id: uid } : null } }) },
+      auth: {
+        getUser: async () => ({ data: { user: uid ? { id: uid } : null } }),
+        admin: {
+          async createUser({ email, user_metadata }) {
+            if (bd.cuentas.some((c) => c.email === email)) return { data: { user: null }, error: { code: 'email_exists', message: 'already registered' } };
+            const cuenta = { id: randomUUID(), email, user_metadata };
+            bd.cuentas.push(cuenta);
+            return { data: { user: cuenta }, error: null };
+          },
+        },
+      },
     };
   }
 
@@ -152,6 +224,8 @@ export function crearBd(inicial = {}) {
     tablas,
     /** Fallas a provocar: { tabla, accion, error }. */
     fallas: [],
+    /** Cuentas de Supabase Auth. */
+    cuentas: [],
     /** Cliente con RLS: `null` es una visita sin sesión. */
     como: (uid) => cliente(uid),
     /** Cliente con la clave de servicio: ve y escribe todo. */

@@ -9,7 +9,8 @@
     "test": "node --test tests/api.test.js",
     "test:unit": "jest",
     "lint": "eslint .",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "iconos": "node scripts/iconos.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.8.0",

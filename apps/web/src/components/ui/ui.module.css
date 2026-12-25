@@ -47,6 +47,9 @@
 .campo option { background: #1e293b; }
 .etiqueta { display: block; margin-bottom: 6px; color: #cbd5e1; font-size: 0.85rem; font-weight: 600; }
 .ayuda { margin-top: 6px; color: #94a3b8; font-size: 0.8rem; line-height: 1.5; }
+.errorDeCampo { margin-top: 6px; color: #fca5a5; font-size: 0.82rem; line-height: 1.5; }
+.errorDeCampo:empty { margin: 0; }
+.campo[aria-invalid='true'] { border-color: #f87171; }
 
 .aviso {
   display: flex;

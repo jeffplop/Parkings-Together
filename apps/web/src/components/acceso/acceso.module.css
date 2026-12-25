@@ -1,0 +1,32 @@
+.fondo { display: grid; justify-items: center; padding: clamp(24px, 6vh, 64px) 16px 0; }
+.tarjeta { display: grid; gap: 18px; width: 100%; max-width: 460px; }
+.formulario { display: grid; gap: 18px; }
+.par { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.cambio { color: #a3b1c6; text-align: center; }
+.cambio a, .acepto a { color: #93c5fd; text-decoration: underline; }
+
+.clave { position: relative; }
+.clave input { padding-right: 52px; }
+.clave button { position: absolute; top: 0; right: 0; width: 48px; height: 44px; background: none; border: 0; border-radius: 10px; color: #a3b1c6; cursor: pointer; }
+.clave button:hover { color: #f8fafc; }
+.requisitos { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; color: #a3b1c6; font-size: 0.82rem; list-style: none; }
+.requisitos i { width: 14px; font-size: 0.45rem; text-align: center; vertical-align: middle; }
+.cumple { color: #6ee7b7; }
+.cumple i { font-size: 0.75rem; }
+
+.roles { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; min-width: 0; border: 0; }
+.roles label { position: relative; display: grid; align-content: start; gap: 4px; padding: 16px; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 14px; cursor: pointer; }
+.roles label:hover { border-color: #60a5fa; }
+.roles label:has(input:checked) { background: rgba(37, 99, 235, 0.18); border-color: #60a5fa; }
+.roles label:has(input:focus-visible) { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.roles input { position: absolute; top: 14px; right: 14px; width: 18px; height: 18px; accent-color: #3b82f6; }
+.roles i { color: #60a5fa; font-size: 1.3rem; }
+.roles strong { color: #f8fafc; }
+.roles span { color: #a3b1c6; font-size: 0.82rem; }
+.roles p { grid-column: 1 / -1; }
+
+.opcional { border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 12px; }
+.opcional summary { padding: 12px 14px; color: #cbd5e1; font-size: 0.92rem; font-weight: 600; cursor: pointer; }
+.opcional > div { display: grid; gap: 16px; padding: 4px 14px 16px; }
+.acepto { display: flex; align-items: flex-start; gap: 11px; color: #cbd5e1; font-size: 0.92rem; line-height: 1.5; cursor: pointer; }
+.acepto input { flex-shrink: 0; width: 20px; height: 20px; accent-color: #3b82f6; }
