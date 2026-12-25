@@ -36,7 +36,7 @@ export async function POST(request) {
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password,
-      email_confirm: true, // sin servidor de correo no hay cómo confirmarlo: ver SECURITY.md
+      email_confirm: true, // sin servidor de correo no hay cómo confirmarlo: ver docs/SEGURIDAD.md
       user_metadata: { nombre, apellido, rol, terminos_aceptados: new Date().toISOString() },
     });
     if (error?.code === 'weak_password') return fallo(400, mensajeDeAcceso(error));

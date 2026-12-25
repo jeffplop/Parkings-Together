@@ -1,4 +1,7 @@
 # Parkings Together — Evolución Estratégica de Producto
+
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Es una lista de ideas: varias no se construyeron. Lo vigente está en [`README.md`](../README.md).
+
 ### De "proyecto que funciona" a "líder de categoría"
 
 > Análisis con rol simultáneo de CTO, PM, Arquitecto, UX/UI Lead, Growth y Consultor de startups.

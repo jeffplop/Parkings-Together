@@ -1,4 +1,7 @@
 # Parkings Together — Modelo de Negocio y Monetización
+
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Es un plan con cifras supuestas, no lo que hace el sitio. Lo vigente está en [`docs/PAGOS.md`](PAGOS.md#comisión).
+
 ### Cómo este producto gana dinero y por qué es invertible
 
 > Marco de monetización para un marketplace P2P de estacionamientos en Chile.
@@ -56,7 +59,7 @@ predecible** (lo que valora un inversor).
 |---|---|---|
 | Valor medio de reserva (AOV) | $3.500 CLP | depende de duración/comuna |
 | Take rate | 15% | → **$525 de ingreso por reserva** |
-| Costo variable por reserva | ~$120 | pasarela (~2,9%) + infra + soporte IA |
+| Costo variable por reserva | ~$120 | pasarela (~2,9%) + infra + soporte |
 | **Margen de contribución** | **~$405/reserva (≈77%)** | alto, típico de marketplace |
 | Reservas/usuario activo/mes | 4 | conductor urbano recurrente |
 | **Ingreso/usuario/mes** | **~$2.100** (solo comisión) | +premium/garantía lo elevan |

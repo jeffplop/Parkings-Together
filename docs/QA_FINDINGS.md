@@ -1,5 +1,7 @@
 # Informe de QA y Auditoría — Parkings Together
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`CHANGELOG.md`](../CHANGELOG.md).
+
 > Fecha: 2026-06-20 · Método: **QA interactivo del sitio en vivo** (navegación real
 > con navegador) + auditoría del código fuente.
 > Cubierto: Home, Mapa/Búsqueda, Ranking, Premium, Chat IA.

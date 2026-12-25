@@ -1,133 +1,81 @@
-# apps/web — Frontend PWA + BFF (Backend For Frontend)
+# Aplicación web
 
-Aplicación Next.js 14 que actúa simultáneamente como:
-- **Frontend PWA** (Progressive Web App) para conductores y arrendadores de estacionamientos.
-- **BFF (Backend For Frontend)** que orquesta las llamadas a los microservicios y Supabase, centralizando autenticación, transformación de datos y manejo de errores.
+Next.js 16 con App Router. Las páginas y la API viven en el mismo proyecto y se publican juntas en
+Vercel. JavaScript, sin TypeScript; estilos en módulos CSS.
 
----
-
-## Stack Tecnológico
-
-| Tecnología       | Propósito                                      |
-|------------------|------------------------------------------------|
-| Next.js 14       | Framework React con App Router + API Routes    |
-| React 18         | UI reactiva con hooks                          |
-| Supabase JS      | Auth client-side + Realtime (WebSockets)       |
-| Leaflet.js       | Mapas interactivos con marcadores              |
-| TailwindCSS      | Estilos utilitarios                            |
-| @parkings/supabase-db | Cliente compartido de Supabase (Singleton) |
-
----
-
-## API Routes (BFF)
-
-Todas las rutas son de mismo origen (`/api/...`), lo que elimina problemas de CORS en producción (Vercel).
-
-| Método(s)              | Ruta                         | Descripción                                                    |
-|------------------------|------------------------------|----------------------------------------------------------------|
-| GET, POST, PATCH, DELETE | `/api/mapas/search`        | Proxy + orquestación hacia microservicio ms-mapas              |
-| GET                    | `/api/mapas/locks`           | Gestión de bloqueos temporales de plazas                       |
-| GET, POST              | `/api/reservas/reserve`      | Crear reserva (Saga) / verificar disponibilidad                |
-| GET, PATCH             | `/api/reservas/manage`       | Listar, confirmar, cancelar, completar, calificar reservas     |
-| POST                   | `/api/pagos`                 | Procesamiento de pagos (mock / efectivo / webpay)              |
-| GET, POST, DELETE      | `/api/favoritos`             | Gestión de estacionamientos favoritos del usuario              |
-| POST                   | `/api/auth/signup`           | Registro de nuevos usuarios                                    |
-
----
-
-## Patrones de Diseño Implementados
-
-1. **BFF (Backend For Frontend):** Las API Routes actúan como capa de orquestación entre el frontend y los microservicios. Ver `app/api/`.
-2. **Facade:** `src/lib/api.js` expone un objeto `api` unificado con namespaces `mapas`, `reservas` y `favoritos`. Incluye `AbortController` con timeout de 4 segundos.
-3. **Strategy:** `src/lib/payments.js` implementa tres proveedores de pago intercambiables (`mock`, `efectivo`, `webpay`) con la misma interfaz de retorno.
-4. **Observer:** `src/components/Navbar.js` usa Supabase Realtime para actualizar el contador de reservas pendientes en tiempo real mediante suscripciones a cambios en PostgreSQL.
-
----
-
-## Estructura de Carpetas
+## Cómo está armada
 
 ```
-apps/web/
-├── app/
-│   ├── api/                  ← BFF: API Routes de Next.js
-│   │   ├── mapas/
-│   │   ├── reservas/
-│   │   ├── pagos/
-│   │   ├── favoritos/
-│   │   └── auth/
-│   ├── mapa/                 ← Página del mapa interactivo
-│   ├── dashboard/            ← Panel del arrendador
-│   └── ...
-├── src/
-│   ├── components/           ← Componentes React reutilizables
-│   │   ├── Navbar.js         ← Observer Pattern (Supabase Realtime)
-│   │   └── ...
-│   └── lib/
-│       ├── api.js            ← Facade Pattern
-│       └── payments.js       ← Strategy Pattern
-└── tests/                    ← 62 tests unitarios
+app/
+  <ruta>/page.js      Página: metadatos y poco más. El contenido está en src/components
+  api/                API. La consume el navegador a través de src/lib/api.js
+src/
+  components/ui       Piezas que se repiten: diálogo, campo, aviso, fotos, reseñas
+  components/<área>   inicio, mapa, lugar, reserva, reservas, panel, cuenta, mensajes…
+  hooks               Datos con estado: useReservas, useMapRadar, usePerfil…
+  lib                 Reglas y cálculos, sin interfaz. Es lo que cubren las pruebas
+  iconos, estilos     Íconos propios y la paleta (app/globals.css)
+tests/                Pruebas de lógica y de la API (Jest)
+e2e/                  Pruebas en navegador (Playwright)
 ```
 
----
+El navegador habla con `/api` y, para la sesión, las fotos, los avisos en vivo y el perfil, directo
+con Supabase. El servidor habla con Supabase, Transbank y el buscador de direcciones de
+OpenStreetMap.
 
-## Variables de Entorno
+### Quién puede hacer qué
 
-Crear un archivo `.env.local` en `apps/web/` con:
+Cada ruta de la API identifica a la persona con su token (`lib/sesion.js`) y trabaja con dos
+clientes de la base:
 
-```env
-# Supabase
-NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key
-SUPABASE_SERVICE_ROLE_KEY=tu-service-role-key
+- `sesion.db` lleva ese token: la base devuelve solo lo que esa persona puede ver.
+- `clienteConfiable(db)` usa la clave de servicio, que lo ve todo. Se usa después de comprobar a
+  quién le pertenece la fila, para escribir lo que nadie puede escribir por su cuenta (pagos, cupos,
+  planes) o leer lo que no se publica (la dirección exacta de una casa).
 
-# Microservicios (opcionales — el BFF usa same-origin en producción)
-NEXT_PUBLIC_MS_MAPAS_URL=http://localhost:3002
-NEXT_PUBLIC_MS_RESERVAS_URL=http://localhost:3003
-NEXT_PUBLIC_AUTH_URL=http://localhost:3001
+La base repite las reglas importantes por si algo falla aquí: ver [`sql/README.md`](../../sql/README.md).
 
-# Webpay (opcional — sin estas vars, usa modo simulado)
-TRANSBANK_COMMERCE_CODE=tu-commerce-code
-TRANSBANK_API_KEY=tu-api-key
-TRANSBANK_ENV=integration
-```
+### Dónde está cada regla
 
----
+| Regla | Archivo |
+| --- | --- |
+| Cuánto cuesta una estadía | `lib/pricing.js` (la base calcula lo mismo) |
+| Comisión y planes | `lib/fees.js`, `lib/planes.js` |
+| Duración, anticipación, cancelación y devolución | `lib/reservas.js` |
+| Qué plazas están libres | `lib/disponibilidad.js` |
+| Cobrar, devolver y no cobrar dos veces | `lib/cobros.js`, `lib/webpay.js` |
+| Qué se publica de un estacionamiento | `lib/lugares.js` (`publico`) |
+| Contraseñas y datos de una cuenta nueva | `lib/acceso.js` |
+| Quién es responsable del sitio, para los textos legales | `lib/sitio.js` |
+| Qué sitios externos puede usar el navegador | `lib/csp.mjs` |
 
-## Instalación y Ejecución
+## Variables de entorno
+
+[`.env.example`](.env.example) las describe. Las únicas obligatorias son las tres de Supabase.
+`SUPABASE_SERVICE_ROLE_KEY` es secreta: solo en el servidor, nunca con el prefijo `NEXT_PUBLIC_`.
+
+## Convenciones
+
+- Los textos van en español de Chile, tuteando, y dicen qué pasó y qué hacer. Los errores de la API
+  llegan en `error` y se muestran tal cual, así que nunca llevan detalles internos.
+- Un color nuevo se agrega a la paleta de `app/globals.css`. `tests/paleta.test.js` revisa el
+  contraste.
+- Los íconos son un subconjunto de Font Awesome que se sirve desde el sitio. Si usas uno nuevo,
+  corre `npm run iconos`; `tests/iconos.test.js` avisa si falta.
+- El tiempo de espera de la API es de 8 segundos para leer y 20 para escribir. Al escribir, si no
+  hay respuesta se dice que puede haber quedado hecho, para que nadie pague dos veces.
+- Las páginas son estáticas y llevan su política de seguridad desde el build. Una ruta que se genere
+  en cada visita se suma al `matcher` de `middleware.js` ([ADR 0003](../../docs/adr/0003-csp-huellas-y-nonce.md)).
+
+## Pruebas
 
 ```bash
-# Desde la raíz del monorepo
-npm install
-
-# Solo apps/web
-cd apps/web
-npm install
-npm run dev
-# → http://localhost:3000
+npx jest                    # desde la raíz: lógica y API
+npm run test:e2e -w web     # compila y recorre el sitio en Chrome
 ```
 
----
+Las de la API ejecutan las rutas reales contra una base y un Transbank en memoria (`tests/apoyo`).
+Miran cómo quedan las tablas, no solo la respuesta.
 
-## Tests Unitarios
-
-```bash
-cd apps/web
-npm test
-```
-
-**62 tests** organizados en:
-
-| Archivo de test              | Qué prueba                                    | Tests |
-|------------------------------|-----------------------------------------------|-------|
-| `tests/pricing.test.js`      | Cálculo de precios dinámicos y tarifas        | ~15   |
-| `tests/payments.test.js`     | Strategy Pattern — los 3 proveedores de pago  | ~20   |
-| `tests/geocoding.test.js`    | Geocodificación y búsqueda por coordenadas    | ~12   |
-| `tests/api.test.js`          | Facade API — manejo de errores y timeouts     | ~15   |
-
----
-
-## Despliegue
-
-- **Plataforma:** Vercel (CI/CD automático desde la rama `master`)
-- **URL producción:** https://parkings-web.vercel.app
-- Cada merge a `master` desencadena un despliegue automático.
+Las de navegador no tocan ningún servicio real y corren en tamaño de escritorio y de teléfono. Si
+una falla, queda el recorrido grabado: `npx playwright show-trace e2e/.resultados/<prueba>/trace.zip`.

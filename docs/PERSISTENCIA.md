@@ -1,5 +1,7 @@
 # Documentación de Persistencia — Parkings Together
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`sql/README.md`](../sql/README.md).
+
 > Describe **cómo y dónde** persiste los datos la plataforma: motor, estrategia
 > de acceso, modelo entidad-relación, tablas, políticas de seguridad (RLS),
 > funciones almacenadas (RPC), *triggers*, *storage* e integridad/concurrencia.

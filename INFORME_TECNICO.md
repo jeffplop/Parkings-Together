@@ -1,4 +1,7 @@
 # Informe Técnico — Parkings Together
+
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. No ejecutes sus comandos ni sus consultas. Lo vigente está en [`README.md`](README.md).
+
 **Documento de traspaso completo · Versión 2.0 · Junio 2025**
 
 > Este documento está redactado como si su autor abandonara la empresa mañana. Cubre cada rincón del sistema: arquitectura, archivos clave, base de datos, migraciones, seguridad, tests, despliegue y guías para extender el proyecto. Si algo falla en producción, empieza por aquí.
@@ -450,7 +453,7 @@ Registro de pagos. Estado: `pending`, `completed`, `failed`.
 
 ## 8. Migraciones SQL
 
-Ubicación: `/sql/`. Se aplican en orden numérico. Usar `APLICAR_TODO.sql` para aplicar todas de una vez en un proyecto nuevo.
+Ubicación: `/sql/`. Cuáles se ejecutan hoy y en qué orden está en [sql/README.md](sql/README.md).
 
 | Archivo | Contenido |
 |---------|-----------|
@@ -469,18 +472,9 @@ Ubicación: `/sql/`. Se aplican en orden numérico. Usar `APLICAR_TODO.sql` para
 ### Cómo limpiar datos de demo
 
 ```sql
--- Orden obligatorio para respetar FK constraints
-DELETE FROM public.spot_locks;
-DELETE FROM public.payments;
-DELETE FROM public.reservas;
-DELETE FROM public.favoritos;
-DELETE FROM public.vehiculos;
-DELETE FROM public.usuarios;
-DELETE FROM auth.users;  -- requiere service_role
-DELETE FROM public.estacionamientos;
+-- Los de demostración no tienen anfitrión. Se ocultan, no se borran: puede haber reservas asociadas.
+UPDATE public.estacionamientos SET activo = false WHERE user_id IS NULL;
 ```
-
-Luego re-ejecutar `011_seed_estacionamientos_v2.sql` si se necesitan datos de prueba.
 
 ---
 
@@ -613,18 +607,9 @@ Ir a: **Project Settings → Environment Variables**
 
 ## 14. Seguridad — advertencias críticas
 
-### ⚠️ URGENTE: Rotar SUPABASE_SERVICE_ROLE_KEY
+### Claves de Supabase
 
-La clave `SUPABASE_SERVICE_ROLE_KEY` fue expuesta en el commit `e2cdd40` del historial de git. Aunque el branch sea privado, cualquier persona con acceso al repositorio puede obtenerla.
-
-**Pasos inmediatos antes de ir a producción:**
-
-1. Ir a [Supabase Dashboard](https://supabase.com/dashboard) → proyecto `obthriistwvcutjfrksh`.
-2. Settings → API → "Reset service_role key".
-3. Copiar la nueva clave.
-4. Actualizar en Vercel: Project Settings → Environment Variables → `SUPABASE_SERVICE_ROLE_KEY`.
-5. Actualizar en `.env.local` local.
-6. El commit antiguo seguirá en el historial — para borrarlo se necesita `git rebase` o `git filter-branch`, pero con la clave rotada ya no importa.
+Cómo cambiarlas, paso a paso: [docs/OPERACION.md](docs/OPERACION.md#rotar-las-claves-de-supabase).
 
 ### Principios de seguridad implementados
 
@@ -846,7 +831,7 @@ cp apps/web/.env.example apps/web/.env.local
 
 # 4. Aplicar migraciones SQL
 # Ir a Supabase Dashboard → SQL Editor
-# Pegar y ejecutar contenido de sql/APLICAR_TODO.sql
+# Qué archivos pegar y en qué orden: sql/README.md
 
 # 5. Levantar dev server
 npm run dev
@@ -920,7 +905,6 @@ La función de detección de región es puramente geométrica (rangos de lat/lng
 
 ### Alta prioridad
 
-- [ ] **Rotar `SUPABASE_SERVICE_ROLE_KEY`** — ver sección 14.
 - [ ] **Integrar Webpay (Transbank)** — actualmente el pago es simulado. Para producción real en Chile, integrar el SDK de Transbank.
 - [ ] **Sistema de notificaciones push** — alertas de disponibilidad del plan Pro están UI-only; no hay lógica de backend que detecte cuándo una plaza favorita se libera.
 

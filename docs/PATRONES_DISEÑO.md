@@ -1,5 +1,7 @@
 # Patrones de Diseño — Parkings Together
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`apps/web/README.md`](../apps/web/README.md).
+
 **Asignatura:** Desarrollo Fullstack III — Parcial N°2  
 **Institución:** DuocUC  
 **Proyecto:** Parkings Together — Plataforma de Gestión Inteligente de Estacionamientos  

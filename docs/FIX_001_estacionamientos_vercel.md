@@ -1,5 +1,7 @@
 # FIX #001 — Estacionamientos no se muestran en Vercel (Prioridad Crítica)
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`docs/OPERACION.md`](OPERACION.md).
+
 Fecha: 2026-06-01
 Estado: Implementado. Pendiente de validación en deploy de producción.
 
@@ -91,8 +93,8 @@ Importante:
 - **NO definir** `NEXT_PUBLIC_MS_MAPAS_URL` ni `NEXT_PUBLIC_MS_RESERVAS_URL` en el
   proyecto web (o el código volvería a apuntar a microservicios externos). Si existen
   apuntando a `localhost`, hay que eliminarlas.
-- `SUPABASE_SERVICE_ROLE_KEY` **ya no es necesaria** en el proyecto web (mejora de
-  seguridad).
+- **Corrección (diciembre de 2026):** aquí decía que `SUPABASE_SERVICE_ROLE_KEY` ya no era
+  necesaria. Hoy es obligatoria en el servidor web, en Production y en Preview.
 
 Para Realtime (sincronización en vivo del mapa), ejecutar una vez en el SQL Editor de
 Supabase:
