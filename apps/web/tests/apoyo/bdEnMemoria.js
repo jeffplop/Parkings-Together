@@ -35,7 +35,7 @@ export function crearBd(inicial = {}) {
     payments: (uid) => (p) => p.user_id === uid,
     perfiles: (uid) => (p) => p.id === uid,
     spot_locks: (uid) => (l) => l.user_id === uid,
-    estacionamientos: () => () => true,
+    estacionamientos: (uid) => (e) => e.activo !== false || e.user_id === uid,
     vehiculos: (uid) => (v) => v.user_id === uid,
     favoritos: (uid) => (f) => f.user_id === uid,
     conversaciones: (uid) => (c) => participa(c, uid),
@@ -65,7 +65,7 @@ export function crearBd(inicial = {}) {
       let columnas = '';
       const leer = (fila, columna) => {
         const [base, clave] = columna.split('->>');
-        return clave ? fila[base]?.[clave] : fila[base];
+        return clave ? fila[base]?.[clave]?.toString() : fila[base]; // ->> siempre entrega texto
       };
       const filtrar = (prueba) => (columna, valor) => {
         filtros.push((f) => prueba(leer(f, columna), valor));
@@ -80,7 +80,7 @@ export function crearBd(inicial = {}) {
         const delLugar = tabla === 'estacionamientos' ? columnas : relacion ?? '';
         if (uid !== undefined && PRIVADAS.test(delLugar)) return SIN_PERMISO;
         if (uid !== undefined && !['select', 'nada', ...(ESCRITURAS[tabla] ?? [])].includes(accion)) return SIN_PERMISO;
-        const propias = columnas.replace(/\w+:\w+\([^)]*\)/g, '');
+        const propias = columnas.replace(/\b\w+:\w+\([^)]*\)/g, '');
 
         if (accion === 'insert') {
           const filas = [].concat(valores).map((v) => ({ id: randomUUID(), created_at: new Date().toISOString(), ...(tabla === 'estacionamientos' && { activo: true }), ...v }));
@@ -99,11 +99,12 @@ export function crearBd(inicial = {}) {
             if (error) return { data: null, error };
             Object.assign(fila, valores);
           }
+          if (filas.length) bd.alGuardar?.(tabla, valores);
         }
         if (orden) filas.sort((a, b) => (a[orden.columna] < b[orden.columna] ? -1 : 1) * (orden.ascending ? 1 : -1));
         const conRelacion = filas.slice(0, maximo).map((f) => ({
           ...elegir(f, propias),
-          ...(relacion && { estacionamiento: elegir(tablas.estacionamientos.find((e) => e.id === f.estacionamiento_id), relacion) ?? null }),
+          ...(relacion && { estacionamiento: elegir(tablas.estacionamientos.filter(puedeVer('estacionamientos')).find((e) => e.id === f.estacionamiento_id), relacion) ?? null }),
         }));
         return { data: structuredClone(conRelacion), error: null };
       }
@@ -128,6 +129,7 @@ export function crearBd(inicial = {}) {
         },
         delete: () => { accion = 'delete'; return consulta; },
         eq: filtrar((a, b) => a === b),
+        neq: filtrar((a, b) => a !== b),
         in: filtrar((a, b) => b.includes(a)),
         lt: filtrar((a, b) => a < b),
         gt: filtrar((a, b) => a > b),
@@ -141,7 +143,8 @@ export function crearBd(inicial = {}) {
         order: (columna, { ascending = true } = {}) => { orden = { columna, ascending }; return consulta; },
         single: async () => una(true),
         maybeSingle: async () => una(false),
-        then: (bien, mal) => Promise.resolve().then(ejecutar).then(bien, mal),
+        // Como las consultas de Supabase, se ejecuta al esperarla con await.
+        then: (bien, mal) => Promise.resolve().then(ejecutar).then(bien, mal), // NOSONAR
       };
       return consulta;
     }
@@ -257,6 +260,8 @@ export function crearBd(inicial = {}) {
     tablas,
     /** Fallas a provocar: { tabla, accion, error }. */
     fallas: [],
+    /** Lo que hace otra persona justo después de una escritura: (tabla, valores) => {}. */
+    alGuardar: null,
     /** Cuentas de Supabase Auth, y las que se cerraron. */
     cuentas: [],
     cerradas: [],

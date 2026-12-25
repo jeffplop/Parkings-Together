@@ -100,7 +100,8 @@ export async function POST(request) {
     const patente = leerPatente(body.patente);
     if (patente === undefined) return fallo(400, 'La patente no es válida.');
 
-    const { data: lugar, error: errorLugar } = await db.from('estacionamientos').select(DEL_LUGAR).eq('id', parkingId).maybeSingle();
+    const bd = clienteConfiable(db);
+    const { data: lugar, error: errorLugar } = await bd.from('estacionamientos').select(DEL_LUGAR).eq('id', parkingId).maybeSingle();
     if (errorLugar) return serverError(request, errorLugar);
     if (!lugar) return fallo(404, 'Estacionamiento no encontrado.');
     if (lugar.activo === false) return fallo(409, 'Este estacionamiento no está recibiendo reservas.');
@@ -111,7 +112,6 @@ export async function POST(request) {
     const anticipacion = validarAnticipacion(inicio, diasDeAnticipacion(perfil?.plan));
     if (!anticipacion.ok) return fallo(400, anticipacion.error);
 
-    const bd = clienteConfiable(db);
     await liberarImpagas(bd, 'estacionamiento_id', [parkingId]);
 
     const { data: mias, error: errorMias } = await db

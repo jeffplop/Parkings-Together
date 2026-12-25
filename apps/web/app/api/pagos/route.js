@@ -4,14 +4,14 @@
 //      · efectivo → queda pendiente hasta que el anfitrión complete la reserva.
 //      · mock     → pago simulado para demos; no existe si Webpay está en producción.
 //    El pago con tarjeta necesita redirección y va por /api/pagos/webpay/init.
-//  - GET ?id=<pago>  estado de un pago propio. Si quedó sin confirmar, se le vuelve a
-//    preguntar a Transbank.
+//  - GET ?id=<pago>  estado de un pago propio, y por qué si no se hizo. Si quedó sin
+//    confirmar, se le vuelve a preguntar a Transbank.
 //
 // Las validaciones (de quién es la reserva, cuánto se debe) están en src/lib/cobros.js.
 
 import { NextResponse } from 'next/server';
 import { createCharge, isValidProvider } from '../../../src/lib/payments';
-import { pagoVigente, registrarPago, revisarPago, validarCobro } from '../../../src/lib/cobros';
+import { estadoDePago, pagoVigente, registrarPago, revisarPago, validarCobro } from '../../../src/lib/cobros';
 import { rateLimit, clientIp } from '../../../src/lib/rateLimit';
 import { logSecurityEvent, serverError } from '../../../src/lib/security';
 import { clienteConfiable, getSesion } from '../../../src/lib/sesion';
@@ -88,10 +88,16 @@ export async function GET(request) {
       .maybeSingle();
     if (error || !pago) return fallo(404, 'Pago no encontrado.');
 
-    const estado = await revisarPago(clienteConfiable(sesion.db), pago);
+    const final = await revisarPago(clienteConfiable(sesion.db), pago);
     return NextResponse.json({
       success: true,
-      data: { estado, monto: Number(pago.amount), proveedor: pago.provider, reserva_id: pago.reserva_id },
+      data: {
+        estado: estadoDePago(final),
+        motivo: final.metadata?.motivo ?? null,
+        monto: Number(pago.amount),
+        proveedor: pago.provider,
+        reserva_id: pago.reserva_id,
+      },
     });
   } catch (err) {
     return serverError(request, err);

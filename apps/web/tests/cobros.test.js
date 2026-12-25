@@ -329,6 +329,14 @@ describe('pagar con Webpay', () => {
     expect([...tbk.transacciones.values()].filter((t) => t.devuelto === 2000)).toHaveLength(1);
   });
 
+  test('volver dos veces a la vez del mismo pago cobra una sola vez y no devuelve nada', async () => {
+    const { datos } = await irAWebpay(await reservaDeAna());
+    await Promise.all([1, 2].map(() => volver(`?token_ws=${datos.token}`)));
+    expect(bd.tablas.payments[0].status).toBe('completed');
+    expect(bd.tablas.reservas[0].estado).toBe('confirmada');
+    expect(tbk.llamadas).not.toContain('refund');
+  });
+
   test('no entrega el token si el pago no quedó registrado', async () => {
     const reserva = await reservaDeAna();
     bd.fallas.push({ tabla: 'payments', accion: 'insert', error: { code: '08006', message: 'secreto interno' } });
@@ -349,6 +357,154 @@ describe('pagar con Webpay', () => {
     const { destino } = await volver('?token_ws=inventado');
     expect(destino).toBe('https://parkings.test/pago/resultado');
     expect(tbk.llamadas).toHaveLength(0);
+  });
+});
+
+describe('si algo cambia mientras se paga', () => {
+  const alargar = (reserva) => accion(ANA, { action: 'reprogramar', reserva_id: reserva.id, ...horario(60, 5) });
+  const listarDeAna = async () => (await llamar(listar, { como: ANA, metodo: 'GET' })).datos.data[0];
+  const pagoDe = () => bd.tablas.payments[0];
+  const hace = (minutos) => new Date(Date.now() - minutos * MINUTO).toISOString();
+  /** Vuelve de Webpay, pero no se sabe si se cobró. */
+  async function volverSinRespuesta(cobrado = true) {
+    const reserva = await reservaDeAna();
+    const { datos } = await irAWebpay(reserva);
+    if (cobrado) tbk.sinRespuesta.add('commit');
+    else tbk.caidas.add('commit');
+    tbk.caidas.add('status');
+    await volver(`?token_ws=${datos.token}`);
+    expect(pagoDe()).toMatchObject({ status: 'pending', metadata: { volvio: true } });
+    return { reserva, transaccion: tbk.transacciones.get(datos.token) };
+  }
+
+  test('alargar la reserva con Webpay abierto no deja pagar el precio de antes', async () => {
+    const reserva = await reservaDeAna();
+    const { datos } = await irAWebpay(reserva);
+    expect((await alargar(reserva)).status).toBe(200);
+    await volver(`?token_ws=${datos.token}`);
+    expect(tbk.llamadas).not.toContain('commit');
+    expect(pagoDe()).toMatchObject({ status: 'failed', metadata: { motivo: 'monto_cambiado' } });
+    expect((await llamar(verPago, { como: ANA, metodo: 'GET', query: `?id=${pagoDe().id}` })).datos.data).toMatchObject({ estado: 'failed', motivo: 'monto_cambiado' });
+
+    const otra = await irAWebpay({ ...reserva, precio_total: 5000 });
+    await volver(`?token_ws=${otra.datos.token}`);
+    expect(bd.tablas.payments[1]).toMatchObject({ status: 'completed', amount: 5000 });
+  });
+
+  test('si la alarga justo mientras se cobra, se devuelve y todavía puede pagarla', async () => {
+    const reserva = await reservaDeAna();
+    const { datos } = await irAWebpay(reserva);
+    tbk.durante.commit = () => alargar(reserva);
+    await volver(`?token_ws=${datos.token}`);
+    expect(pagoDe()).toMatchObject({ status: 'refunded', metadata: { motivo: 'monto_cambiado' } });
+    expect(tbk.transacciones.get(datos.token).devuelto).toBe(2000);
+    expect(await listarDeAna()).toMatchObject({ estado: 'pendiente', precio_total: 5000, pago: null });
+  });
+
+  test.each([['quien reservó', ANA], ['el anfitrión', HUGO]])('si cancela %s justo mientras se cobra, se devuelve', async (_quien, como) => {
+    const reserva = await reservaDeAna();
+    const { datos } = await irAWebpay(reserva);
+    tbk.durante.commit = () => accion(como, { action: 'cancelar', reserva_id: reserva.id });
+    await volver(`?token_ws=${datos.token}`);
+    expect(tbk.transacciones.get(datos.token).devuelto).toBe(2000);
+    expect(await listarDeAna()).toMatchObject({ estado: 'cancelada', pago: 'devuelta' });
+  });
+
+  test.each([
+    ['cancela', { estado: 'cancelada' }, 'devuelta'],
+    ['alarga', { precio_total: 5000 }, null],
+  ])('si %s la reserva entre que se guarda el pago y se confirma, también se devuelve', async (_que, cambio, pago) => {
+    const { datos } = await irAWebpay(await reservaDeAna());
+    bd.alGuardar = (tabla, { status }) => {
+      if (tabla === 'payments' && status === 'completed') Object.assign(bd.tablas.reservas[0], cambio);
+    };
+    await volver(`?token_ws=${datos.token}`);
+    expect(tbk.transacciones.get(datos.token).devuelto).toBe(2000);
+    expect(await listarDeAna()).toMatchObject({ ...cambio, pago });
+  });
+
+  test('si otro proceso dio por vencido el pago mientras se cobraba, se devuelve', async () => {
+    const { datos } = await irAWebpay(await reservaDeAna());
+    tbk.durante.commit = () => { pagoDe().status = 'expired'; };
+    await volver(`?token_ws=${datos.token}`);
+    expect(pagoDe().status).toBe('refunded');
+  });
+
+  test('un pago cobrado del que no se supo no pierde la plaza a los 20 minutos', async () => {
+    await volverSinRespuesta();
+    bd.tablas.reservas[0].created_at = hace(25);
+    pagoDe().created_at = hace(22);
+    expect((await listarDeAna()).estado).toBe('pendiente'); // Webpay sigue sin contestar
+
+    tbk.caidas.clear();
+    expect(await listarDeAna()).toMatchObject({ estado: 'confirmada', pago: 'pagada' });
+  });
+
+  test('un pago que Transbank nunca confirmó vence, y libera la plaza', async () => {
+    await volverSinRespuesta(false);
+    tbk.caidas.clear();
+    bd.tablas.reservas[0].created_at = hace(25);
+    pagoDe().created_at = hace(22);
+    expect(await listarDeAna()).toMatchObject({ estado: 'cancelada', pago: null });
+    expect(pagoDe().status).toBe('expired');
+  });
+
+  test('cancelar pregunta por el pago pendiente: si se cobró, lo devuelve', async () => {
+    const { reserva, transaccion } = await volverSinRespuesta();
+    tbk.caidas.clear();
+    expect((await accion(ANA, { action: 'cancelar', reserva_id: reserva.id })).datos.devolucion).toBe('devuelta');
+    expect(transaccion.devuelto).toBe(2000);
+  });
+
+  test('si al cancelar Webpay sigue caído, se devuelve la próxima vez que mira sus reservas', async () => {
+    const { reserva, transaccion } = await volverSinRespuesta();
+    expect((await accion(ANA, { action: 'cancelar', reserva_id: reserva.id })).datos.devolucion).toBe('pendiente');
+    expect(pagoDe().status).toBe('pending');
+    tbk.caidas.clear();
+    expect(await listarDeAna()).toMatchObject({ estado: 'cancelada', pago: 'devuelta' });
+    expect(transaccion.devuelto).toBe(2000);
+  });
+
+  test('un cobro que no corresponde y no se pudo devolver queda a la vista, y se reintenta', async () => {
+    const { reserva } = await volverSinRespuesta();
+    tbk.caidas = new Set(['refund']);
+    expect((await accion(ANA, { action: 'cancelar', reserva_id: reserva.id })).datos.devolucion).toBe('pendiente');
+    expect(await listarDeAna()).toMatchObject({ pago: 'por_devolver' });
+    expect((await llamar(verPago, { como: ANA, metodo: 'GET', query: `?id=${pagoDe().id}` })).datos.data.estado).toBe('por_devolver');
+    tbk.caidas.clear();
+    expect(await listarDeAna()).toMatchObject({ pago: 'devuelta' });
+    expect(pagoDe().metadata).not.toHaveProperty('devolucion_pendiente');
+  });
+
+  test('si se pasó la hora mientras pagaba, el pago vale igual', async () => {
+    const { datos } = await irAWebpay(await reservaDeAna());
+    bd.tablas.reservas[0].estado = 'completada';
+    await volver(`?token_ws=${datos.token}`);
+    expect(pagoDe().status).toBe('completed');
+    expect(bd.tablas.reservas[0].estado).toBe('completada');
+  });
+
+  test('un formulario abandonado no llama a la persona a esperar ni se cierra sin preguntar', async () => {
+    const reserva = await reservaDeAna();
+    await llamar(iniciarWebpay, { como: ANA, cuerpo: { reserva_id: reserva.id } });
+    pagoDe().created_at = hace(16);
+    const estado = async () => (await llamar(verPago, { como: ANA, metodo: 'GET', query: `?id=${pagoDe().id}` })).datos.data.estado;
+    tbk.caidas.add('status');
+    expect(await estado()).toBe('pending');
+    tbk.caidas.clear();
+    expect(await estado()).toBe('expired');
+  });
+
+  test('cuando Transbank ya no reconoce la transacción, se cierra solo si nunca se confirmó', async () => {
+    const reserva = await reservaDeAna();
+    await llamar(iniciarWebpay, { como: ANA, cuerpo: { reserva_id: reserva.id } });
+    pagoDe().created_at = hace(8 * 1440);
+    tbk.transacciones.clear();
+    const estado = async () => (await llamar(verPago, { como: ANA, metodo: 'GET', query: `?id=${pagoDe().id}` })).datos.data.estado;
+    pagoDe().metadata.volvio = true;
+    expect(await estado()).toBe('pending');
+    delete pagoDe().metadata.volvio;
+    expect(await estado()).toBe('expired');
   });
 });
 
@@ -416,6 +572,15 @@ describe('efectivo', () => {
     expect((await accion(ANA, { action: 'cobrado', reserva_id: reserva.id })).status).toBe(403);
     expect((await accion(HUGO, { action: 'cobrado', reserva_id: reserva.id })).status).toBe(200);
     expect(bd.tablas.payments[0].status).toBe('completed');
+    expect((await accion(HUGO, { action: 'cobrado', reserva_id: reserva.id })).status).toBe(409);
+  });
+
+  test('si la reserva cambió de duración, se anota lo que vale ahora', async () => {
+    const reserva = await reservaDeAna();
+    await llamar(pagar, { como: ANA, cuerpo: { reserva_id: reserva.id } });
+    await accion(ANA, { action: 'reprogramar', reserva_id: reserva.id, ...horario(60, 5) });
+    await accion(HUGO, { action: 'cobrado', reserva_id: reserva.id });
+    expect(bd.tablas.payments[0]).toMatchObject({ status: 'completed', amount: 5000, metadata: { platform_fee: 400, owner_payout: 4600 } });
   });
 });
 
@@ -452,6 +617,21 @@ describe('cancelar', () => {
     expect(bd.tablas.payments[0]).toMatchObject({ status: 'completed', metadata: { devolucion_pendiente: expect.any(String) } });
   });
 
+  test('si la devolución se hizo pero se perdió la respuesta, no queda como pendiente', async () => {
+    const { reserva, token } = await pagada();
+    tbk.sinRespuesta.add('refund');
+    expect((await accion(ANA, { action: 'cancelar', reserva_id: reserva.id })).datos.devolucion).toBe('devuelta');
+    expect(tbk.transacciones.get(token).devuelto).toBe(2000);
+    expect(bd.tablas.payments[0]).toMatchObject({ status: 'refunded', metadata: { devolucion: 'REVERSED' } });
+  });
+
+  test('una anulación que Transbank contesta sin haberla hecho cuenta como pendiente', async () => {
+    const { reserva } = await pagada();
+    tbk.rechazaDevolver = true;
+    expect((await accion(ANA, { action: 'cancelar', reserva_id: reserva.id })).datos.devolucion).toBe('pendiente');
+    expect(bd.tablas.payments[0].status).toBe('completed');
+  });
+
   test('sin pago no habla de devoluciones y cierra el efectivo pendiente', async () => {
     const reserva = await reservaDeAna();
     await llamar(pagar, { como: ANA, cuerpo: { reserva_id: reserva.id } });
@@ -465,7 +645,7 @@ describe('gestionar la reserva', () => {
   test('confirmar → llegada → completar → calificar → editar la reseña', async () => {
     const { id } = await reservaDeAna();
     expect((await accion(ANA, { action: 'llegada', reserva_id: id })).status).toBe(403);
-    for (const [como, action] of [[HUGO, 'confirmar'], [HUGO, 'llegada'], [ANA, 'completar']]) {
+    for (const [como, action] of [[HUGO, 'confirmar'], [HUGO, 'llegada'], [HUGO, 'completar']]) {
       expect((await accion(como, { action, reserva_id: id })).status).toBe(200);
     }
     const nota = (calificacion, extra) => accion(ANA, { action: 'calificar', reserva_id: id, calificacion, ...extra });
@@ -473,6 +653,24 @@ describe('gestionar la reserva', () => {
     expect((await nota(1)).status).toBe(409);
     expect((await nota(4, { editar: true })).status).toBe(200);
     expect(bd.tablas.reservas[0].calificacion).toBe(4);
+  });
+
+  test('el anfitrión no puede dar por terminada una reserva antes de que empiece', async () => {
+    const { id } = await reservaDeAna(horario(300));
+    const hacer = async (como, action) => (await accion(como, { action, reserva_id: id })).status;
+    await hacer(HUGO, 'confirmar');
+    expect(await hacer(HUGO, 'llegada')).toBe(409);
+    expect(await hacer(HUGO, 'completar')).toBe(409);
+    Object.assign(bd.tablas.reservas[0], horario(-30));
+    expect(await hacer(ANA, 'completar')).toBe(409); // quien estaciona, cuando pasa la hora de salida
+    expect(await hacer(HUGO, 'completar')).toBe(200);
+  });
+
+  test('registrar la llegada no revive una reserva que se cancela en ese instante', async () => {
+    const { id } = await reservaDeAna();
+    await accion(HUGO, { action: 'confirmar', reserva_id: id });
+    await Promise.all([accion(HUGO, { action: 'llegada', reserva_id: id }), Promise.resolve().then(() => { bd.tablas.reservas[0].estado = 'cancelada'; })]);
+    expect(bd.tablas.reservas[0].estado).toBe('cancelada');
   });
 
   test('la foto de la reseña tiene que ser del propio usuario', async () => {
@@ -540,6 +738,28 @@ describe('gestionar la reserva', () => {
     expect((await mover(horario(300, 5))).status).toBe(409);
     expect((await mover(horario(300, 2))).status).toBe(200);
     expect(bd.tablas.reservas[0].precio_total).toBe(2000);
+  });
+
+  test('una reserva que ya empezó no se mueve', async () => {
+    const { id } = await reservaDeAna();
+    await llamar(pagar, { como: ANA, cuerpo: { reserva_id: id, provider: 'mock' } });
+    Object.assign(bd.tablas.reservas[0], horario(-90));
+    expect((await accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(300) })).status).toBe(409);
+  });
+
+  test('una pagada se mueve aunque el anfitrión haya subido la tarifa, al precio que ya pagó', async () => {
+    const { id } = await reservaDeAna();
+    await llamar(pagar, { como: ANA, cuerpo: { reserva_id: id, provider: 'mock' } });
+    bd.tablas.estacionamientos[0].precio_hora = 1200;
+    expect((await accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(300) })).status).toBe(200);
+    expect(bd.tablas.reservas[0].precio_total).toBe(2000);
+  });
+
+  test('una reserva que nadie pagó a tiempo no impide mover otra a ese horario', async () => {
+    await llamar(reservar, { como: BETO, cuerpo: { parking_id: 1, spot_label: 'A1', ...horario(300) } });
+    bd.tablas.reservas[0].created_at = new Date(Date.now() - 60 * MINUTO).toISOString();
+    const { id } = await reservaDeAna();
+    expect((await accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(310) })).status).toBe(200);
   });
 
   test('no se mueve a un horario en que la plaza está tomada', async () => {

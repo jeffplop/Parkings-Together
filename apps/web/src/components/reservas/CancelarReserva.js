@@ -23,7 +23,7 @@ function resultado(devolucion, { medio, precio_total }) {
   if (devolucion !== 'pendiente') return 'Reserva cancelada.';
   return medio === 'efectivo'
     ? `Reserva cancelada. Los ${monto} se devuelven en persona.`
-    : `Reserva cancelada. La devolución de ${monto} quedó pendiente y la haremos a mano.`;
+    : `Reserva cancelada. La devolución de ${monto} quedó pendiente: en Mis reservas verás cuándo se hizo.`;
 }
 
 /** Pide confirmación antes de cancelar y dice qué pasa con el dinero. */

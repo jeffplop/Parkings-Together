@@ -15,6 +15,10 @@ export async function pagarConWebpay(reservaId, monto) {
     };
   }
 
+  // Quien vuelve con «Atrás» encuentra la página como la dejó, esperando a Webpay. Se carga de
+  // nuevo para que muestre cómo está la reserva ahora.
+  window.addEventListener('pageshow', (e) => { if (e.persisted) window.location.reload(); });
+
   // Webpay exige llegar con un formulario POST, no con un enlace.
   const formulario = document.createElement('form');
   formulario.method = 'POST';

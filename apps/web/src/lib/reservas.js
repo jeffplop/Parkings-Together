@@ -95,18 +95,36 @@ export function correspondeDevolucion(reserva, { cancelaElConductor }, ahora = D
   return !cancelaElConductor || ahora <= Date.parse(reserva.fecha_inicio) + MINUTOS_DE_GRACIA * MINUTO;
 }
 
+/** ¿Se puede registrar la llegada del auto? Solo de una reserva confirmada, desde dos horas antes. */
+export function puedeLlegar({ estado, fecha_inicio }, ahora = Date.now()) {
+  return estado === 'confirmada' && Date.parse(fecha_inicio) - ahora < 120 * MINUTO;
+}
+
+/**
+ * Por qué todavía no se puede dar por terminada, o null si ya se puede. El anfitrión puede
+ * desde que empieza o desde que llegó el auto: antes, dejaría a quien pagó sin cómo cancelar.
+ * El conductor, cuando pasa la hora: si no, podría dejar una reseña sin haber ido.
+ */
+export function impedimentoParaTerminar({ estado, fecha_inicio, fecha_fin }, { esAnfitrion }, ahora = Date.now()) {
+  if (!esAnfitrion) return Date.parse(fecha_fin) > ahora ? 'Podrás darla por terminada cuando pase la hora de salida.' : null;
+  return estado === 'confirmada' && Date.parse(fecha_inicio) > ahora ? 'Esta reserva todavía no empieza.' : null;
+}
+
 /** Momento en que se libera una reserva sin pagar, o null si no corresponde. */
 export function limiteDePago(reserva) {
   if (reserva.estado !== 'pendiente' || reserva.pago || !(Number(reserva.precio_total) > 0)) return null;
   return new Date(Date.parse(reserva.created_at) + MINUTOS_PARA_PAGAR * MINUTO);
 }
 
+/** Duración en minutos enteros, que es como se cobra. */
+export const duracionEnMinutos = (inicio, fin) => Math.round((Date.parse(fin) - Date.parse(inicio)) / MINUTO);
+
 /**
  * Precio de una reserva según las tarifas del estacionamiento. Es el mismo cálculo
  * que ve el conductor antes de pagar: la pantalla y el servidor no pueden diferir.
  */
 export function precioReserva(inicio, fin, tarifas) {
-  const minutos = Math.round((Date.parse(fin) - Date.parse(inicio)) / MINUTO);
+  const minutos = duracionEnMinutos(inicio, fin);
   return minutos > 0 ? calcTotal(0, 0, minutos, tarifas) : 0;
 }
 

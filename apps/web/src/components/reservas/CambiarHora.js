@@ -2,24 +2,25 @@ import { useState } from 'react';
 import { useAnticipacion } from '../../hooks/useAnticipacion';
 import { api, mensajeDeError } from '../../lib/api';
 import { paraCampoFecha } from '../../lib/formato';
-import { precioReserva } from '../../lib/reservas';
+import { duracionEnMinutos, precioReserva } from '../../lib/reservas';
 import PasoHorario, { ventanaDe } from '../reserva/PasoHorario';
 import Aviso from '../ui/Aviso';
 import Dialogo from '../ui/Dialogo';
 
 /** Mueve una reserva que todavía no empieza. Si ya está pagada, dura lo mismo. */
 export default function CambiarHora({ reserva, onCerrar, onCambiada }) {
-  const { fecha_inicio, fecha_fin, estacionamiento: lugar, pago } = reserva;
+  const { fecha_inicio, fecha_fin, estacionamiento: lugar, pago, precio_total } = reserva;
   const [horario, setHorario] = useState(() => ({
     cuando: 'despues',
     llegada: paraCampoFecha(fecha_inicio),
-    minutos: Math.round((Date.parse(fecha_fin) - Date.parse(fecha_inicio)) / 60_000),
+    minutos: duracionEnMinutos(fecha_inicio, fecha_fin),
   }));
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
   const dias = useAnticipacion();
   const ventana = ventanaDe(horario);
   const pagada = pago === 'pagada';
+  const precio = ventana ? precioReserva(ventana.inicio, ventana.fin, lugar) : 0;
 
   async function guardar() {
     setEnviando(true);
@@ -41,7 +42,7 @@ export default function CambiarHora({ reserva, onCerrar, onCambiada }) {
         horario={horario}
         onCambio={setHorario}
         dias={dias}
-        precio={ventana ? precioReserva(ventana.inicio, ventana.fin, lugar) : 0}
+        precio={pagada ? Number(precio_total) : precio}
         error={error}
         onSeguir={guardar}
         duracionFija={pagada}

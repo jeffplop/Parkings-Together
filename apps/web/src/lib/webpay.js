@@ -16,6 +16,7 @@ const INTEGRACION = {
 const PRODUCCION = 'https://webpay3g.transbank.cl';
 const RUTA = '/rswebpaytransaction/api/webpay/v1.2/transactions';
 const ESPERA_MS = 12_000;
+const ESPERA_ESTADO_MS = 6_000; // solo es una consulta, y a veces hay alguien mirando la pantalla
 
 export function webpayIsProduction() {
   return process.env.TBK_ENV === 'production';
@@ -42,7 +43,7 @@ async function llamar(operacion, metodo, sufijo = '', cuerpo) {
       'Content-Type': 'application/json',
     },
     body: cuerpo ? JSON.stringify(cuerpo) : undefined,
-    signal: AbortSignal.timeout(ESPERA_MS),
+    signal: AbortSignal.timeout(operacion === 'status' ? ESPERA_ESTADO_MS : ESPERA_MS),
   });
   if (!res.ok) {
     const detalle = await res.text().catch(() => '');
@@ -71,14 +72,35 @@ export function webpayCommit(token) {
   return llamar('commit', 'PUT', `/${encodeURIComponent(token)}`);
 }
 
-/** Estado de una transacción, sin modificarla. */
+/** Estado de una transacción, sin modificarla. Transbank lo guarda 7 días. */
 export function webpayStatus(token) {
   return llamar('status', 'GET', `/${encodeURIComponent(token)}`);
 }
 
-/** Devuelve el dinero de una transacción confirmada. */
+/** Pide devolver el dinero de una transacción confirmada. Ver `webpayDevolver`. */
 export function webpayRefund(token, amount) {
   return llamar('refund', 'POST', `/${encodeURIComponent(token)}/refunds`, { amount: Math.round(Number(amount)) });
+}
+
+/** El dinero ya volvió a la tarjeta. */
+export const webpayDevuelto = (resultado) => ['REVERSED', 'NULLIFIED'].includes(resultado?.status);
+
+/**
+ * Devuelve el dinero y dice cómo: 'REVERSED' o 'NULLIFIED'. Falla si no se pudo. Se puede
+ * repetir sin devolver de más: si ya estaba devuelto, lo reconoce.
+ */
+export async function webpayDevolver(token, amount) {
+  try {
+    const { type, response_code: codigo } = await webpayRefund(token, amount);
+    // Una anulación puede contestar 200 y no haberse hecho: lo dice su código.
+    if (type === 'REVERSED' || (type === 'NULLIFIED' && codigo === 0)) return type;
+    throw new Error(`Webpay refund ${type}: código ${codigo}`);
+  } catch (err) {
+    // Pudo perderse la respuesta, o alguien la devolvió desde el portal: manda el estado.
+    const estado = await webpayStatus(token).catch(() => null);
+    if (webpayDevuelto(estado)) return estado.status;
+    throw err;
+  }
 }
 
 /** Transbank exige las dos condiciones para dar por aprobado un pago. */

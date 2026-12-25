@@ -3,8 +3,8 @@
 import { splitAmount } from './fees';
 import { rango } from './formato';
 
-/** El dinero de la reserva ya se pagó y no se devolvió. */
-export const estaPagada = (r) => r.pago === 'pagada' && r.estado !== 'cancelada';
+/** Se pagó y no se devolvió. Incluye las que el conductor canceló cuando ya no correspondía. */
+export const estaPagada = (r) => r.pago === 'pagada';
 
 /**
  * Reparto de una reserva pagada. El efectivo lo recibe entero, en persona. `comision` viene

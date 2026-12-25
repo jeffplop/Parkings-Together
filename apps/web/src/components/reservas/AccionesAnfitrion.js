@@ -3,13 +3,10 @@ import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { api, mensajeDeError } from '../../lib/api';
 import { pesos } from '../../lib/formato';
-import { estadoVisible } from '../../lib/reservas';
+import { estadoVisible, puedeLlegar } from '../../lib/reservas';
 import ui from '../ui/ui.module.css';
 import CancelarReserva from './CancelarReserva';
 import s from './reservas.module.css';
-
-/** Desde cuánto antes de la hora se puede registrar la llegada. */
-const ANTES_MS = 2 * 60 * 60_000;
 
 const ACCIONES = {
   confirmar: { texto: 'Confirmar', icono: 'fa-check', hecho: 'Reserva confirmada.' },
@@ -23,7 +20,7 @@ function accionesPosibles(reserva, estado, ahora) {
   const gratis = !(Number(reserva.precio_total) > 0);
   const lista = [];
   if (estado === 'pendiente' && (reserva.pago || gratis)) lista.push('confirmar');
-  if (estado === 'confirmada' && Date.parse(reserva.fecha_inicio) - ahora < ANTES_MS) lista.push('llegada');
+  if (puedeLlegar({ ...reserva, estado }, ahora)) lista.push('llegada');
   if (estado === 'activa') lista.push('completar');
   if (reserva.pago === 'efectivo' && ['confirmada', 'activa', 'completada'].includes(estado)) lista.push('cobrado');
   return lista;

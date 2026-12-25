@@ -3,6 +3,7 @@
 // Hay que ver las reservas de otras personas, así que estas funciones reciben el cliente
 // confiable (`clienteConfiable`). Por eso devuelven solo nombres de plazas.
 
+import { COLUMNAS_PAGO, estadoDePago, revisarPago } from './cobros';
 import { ESTADOS_ACTIVOS, MINUTOS_PARA_PAGAR, plazasDe } from './reservas';
 
 const MINUTO = 60_000;
@@ -73,7 +74,7 @@ export async function conCuposLibres(bd, lista) {
 /**
  * Cancela las reservas que nadie pagó a tiempo, para que no bloqueen la plaza gratis.
  * No toca las que el anfitrión ya confirmó, las gratuitas, las que se pagan en efectivo
- * ni las que tienen un pago con tarjeta en curso.
+ * ni las que tienen un pago con tarjeta en curso o del que no se sabe cómo terminó.
  * @param {'estacionamiento_id'|'conductor_id'} columna
  * @param {Array} valores
  */
@@ -92,15 +93,19 @@ export async function liberarImpagas(bd, columna, valores) {
   const ids = vencidas.map((r) => r.id);
   const { data: pagos, error: errorPagos } = await bd
     .from('payments')
-    .select('reserva_id, provider, status, created_at')
+    .select(COLUMNAS_PAGO)
     .in('reserva_id', ids)
     .in('status', ['completed', 'pending']);
   if (errorPagos) return 0; // sin saber si están pagadas, no se cancela ninguna
 
-  const enPie = new Set(
-    pagos
-      .filter((p) => p.status === 'completed' || p.provider === 'efectivo' || p.created_at > limite)
-      .map((p) => p.reserva_id),
+  const enPie = new Set();
+  await Promise.all(
+    pagos.map(async (p) => {
+      const enCurso = p.provider === 'efectivo' || p.created_at > limite;
+      // Un pago con tarjeta que quedó sin cerrar pudo cobrarse: se averigua antes de soltar la plaza.
+      const final = enCurso ? p : await revisarPago(bd, p).catch(() => p);
+      if (['completed', 'pending'].includes(estadoDePago(final))) enPie.add(p.reserva_id);
+    }),
   );
   const liberar = ids.filter((id) => !enPie.has(id));
   if (liberar.length) {

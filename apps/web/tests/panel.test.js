@@ -29,6 +29,8 @@ describe('ingresos', () => {
       { mes: '2026-12', reservas: 2, total: 20_000, comision: 1_500, recibe: 18_500 },
     ]);
     expect(ingresosPorMes([], 'free')).toEqual([]);
+    // Canceló cuando ya no correspondía devolver: el anfitrión igual recibe ese dinero.
+    expect(ingresosPorMes([reserva({ estado: 'cancelada' })], 'free')).toMatchObject([{ reservas: 1, total: 10_000 }]);
   });
 
   test('la planilla no ejecuta fórmulas escritas en un nombre', () => {

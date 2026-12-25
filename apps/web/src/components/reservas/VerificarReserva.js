@@ -36,7 +36,7 @@ export default function VerificarReserva() {
 
   useEffect(() => {
     // Con sesión, la respuesta trae lo que ve el anfitrión: hay que saber primero si la hay.
-    if (usuario !== undefined) api.reservas.verificar(id).then(setRespuesta);
+    if (usuario !== undefined) void api.reservas.verificar(id).then(setRespuesta);
   }, [usuario, id, lectura]);
 
   if (!respuesta) return <p className={ui.cargando} role="status">Revisando la reserva…</p>;

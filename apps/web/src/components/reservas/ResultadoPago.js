@@ -17,11 +17,20 @@ const RESULTADOS = {
   consultando: { icono: 'fa-hourglass-half', color: '#60a5fa', titulo: 'Confirmando tu pago…', texto: 'Le estamos preguntando a Webpay cómo terminó.' },
   pending: { icono: 'fa-hourglass-half', color: '#fbbf24', titulo: 'Webpay todavía no responde', texto: 'Tu pago puede haberse hecho. Espera un momento y revisa de nuevo antes de volver a pagar.' },
   completed: { icono: 'fa-circle-check', color: '#34d399', titulo: 'Pago recibido', texto: 'Tu reserva está confirmada.' },
-  failed: { icono: 'fa-circle-xmark', color: '#f87171', titulo: 'El pago no se hizo', texto: 'No se cobró nada. Puedes intentarlo otra vez o pagar en efectivo.' },
-  expired: { icono: 'fa-clock', color: '#fbbf24', titulo: 'Se acabó el tiempo para pagar', texto: 'No se cobró nada. Puedes intentarlo otra vez.' },
+  failed: { icono: 'fa-circle-xmark', color: '#f87171', titulo: 'El pago no se hizo', texto: 'No se cobró nada.', siSePuede: 'Puedes intentarlo otra vez o pagar en efectivo.' },
+  expired: { icono: 'fa-clock', color: '#fbbf24', titulo: 'Se acabó el tiempo para pagar', texto: 'No se cobró nada.', siSePuede: 'Puedes intentarlo otra vez.' },
   refunded: { icono: 'fa-rotate-left', color: '#2dd4bf', titulo: 'Te devolvimos este pago', texto: 'El dinero vuelve al mismo medio de pago. Cuánto demora depende de tu banco.' },
+  por_devolver: { icono: 'fa-rotate-left', color: '#fbbf24', titulo: 'Tenemos que devolverte este pago', texto: 'Webpay no alcanzó a devolverlo y lo vamos a repetir. Vuelve a abrir esta página para saber si ya está.' },
   desconocido: { icono: 'fa-circle-question', color: '#94a3b8', titulo: 'No encontramos este pago', texto: 'En Mis reservas puedes ver cuáles están pagadas.' },
   error: { icono: 'fa-plug-circle-exclamation', color: '#fbbf24', titulo: 'No pudimos revisar tu pago', texto: 'Falló la conexión. Vuelve a intentarlo.' },
+};
+
+/** Por qué no se aceptó un pago. Con cualquiera de estos, volver a pagar lo mismo no sirve. */
+const MOTIVOS = {
+  monto_cambiado: 'La reserva cambió de precio mientras pagabas: el nuevo está en Mis reservas.',
+  reserva_no_vigente: 'La reserva se canceló antes de que terminaras de pagar.',
+  reserva_cancelada: 'La reserva se canceló antes de que terminaras de pagar.',
+  reserva_ya_pagada: 'La reserva ya estaba pagada.',
 };
 
 /** Cómo terminó un pago con Webpay. El estado viene del servidor, nunca de la URL. */
@@ -30,7 +39,7 @@ export default function ResultadoPago() {
   const id = useSearchParams().get('pago');
   const usuario = useUsuario();
   const [estado, setEstado] = useState('consultando');
-  const [pago, setPago] = useState(null); // { monto, reserva_id }
+  const [pago, setPago] = useState(null); // { monto, reserva_id, motivo }
   const [error, setError] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [vuelta, setVuelta] = useState(1); // aumenta con "Revisar de nuevo"
@@ -50,7 +59,7 @@ export default function ResultadoPago() {
       if (res.data.estado === 'pending' && intento < INTENTOS) reloj = setTimeout(() => preguntar(intento + 1), CADA_MS);
       else setEstado(res.data.estado);
     }
-    preguntar(1);
+    void preguntar(1);
     return () => {
       vigente = false;
       clearTimeout(reloj);
@@ -58,7 +67,10 @@ export default function ResultadoPago() {
   }, [id, usuario, vuelta]);
 
   const sinSesion = usuario === null;
-  const visible = RESULTADOS[id ? estado : 'desconocido'];
+  const motivo = MOTIVOS[pago?.motivo];
+  // Si hay un motivo, el pago no venció: dejó de corresponder.
+  const visible = RESULTADOS[!id ? 'desconocido' : motivo && estado === 'expired' ? 'failed' : estado];
+  const puedePagar = Boolean(visible.siSePuede) && !motivo;
 
   async function reintentar() {
     setOcupado(true);
@@ -97,13 +109,13 @@ export default function ResultadoPago() {
         <div className={s.cabeza} role="status">
           <i className={`fa-solid ${visible.icono}`} aria-hidden="true"></i>
           <h1>{visible.titulo}</h1>
-          <p>{visible.texto}</p>
+          <p>{[motivo, visible.texto, puedePagar && visible.siSePuede].filter(Boolean).join(' ')}</p>
           {estado === 'completed' && <p className={s.monto}>{pesos(pago.monto)}</p>}
         </div>
         {error && <Aviso tipo="error">{error}</Aviso>}
 
         <div className={s.apilados}>
-          {(estado === 'failed' || estado === 'expired') && (
+          {puedePagar && (
             <>
               <button type="button" className={`${ui.boton} ${ui.primario}`} onClick={reintentar} disabled={ocupado}>{ocupado ? 'Un momento…' : `Pagar ${pesos(pago.monto)} con Webpay`}</button>
               <button type="button" className={`${ui.boton} ${ui.secundario}`} onClick={pagarAlLlegar} disabled={ocupado}>Pagar en efectivo al llegar</button>

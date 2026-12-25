@@ -15,8 +15,8 @@ pendiente ──▶ confirmada ──▶ activa ──▶ completada
 | --- | --- | --- |
 | `pendiente` | Falta el pago, o que el anfitrión la acepte | Al reservar |
 | `confirmada` | La plaza es de esa persona | La acepta el anfitrión, o se paga con tarjeta. Si el lugar no tiene anfitrión, al reservar |
-| `activa` | El auto está ahí | El anfitrión registra la llegada |
-| `completada` | Terminó | El anfitrión registra la salida, o pasó la hora de término |
+| `activa` | El auto está ahí | El anfitrión registra la llegada, desde dos horas antes |
+| `completada` | Terminó | El anfitrión registra la salida, desde que empieza o llegó el auto; o pasó la hora de término |
 | `cancelada` | Se canceló | Cualquiera de los dos, antes de que empiece a usarse |
 
 La base no cambia sola el estado cuando pasa la hora. Al consultar la lista, las que ya terminaron se
@@ -31,6 +31,9 @@ cierran; y en pantalla, una pendiente cuya hora pasó aparece como «Vencida».
 | Sin pagar | La plaza se libera a los 20 minutos |
 | Por confirmar a la vez | 5 por persona, para que nadie acapare |
 | Mientras se reserva | La plaza elegida queda apartada 5 minutos |
+
+Las horas se muestran con el reloj del dispositivo. Si no es el del estacionamiento, porque está en
+Isla de Pascua o porque alguien reserva desde otro país, la pantalla dice también la hora de allá.
 
 ## Precio
 
@@ -55,7 +58,8 @@ Antes de confirmar, la pantalla dice cuánto se devuelve. Lo pagado en efectivo 
 ## Mover
 
 El conductor puede mover una reserva que no ha empezado si la plaza está libre en el horario nuevo.
-Si ya la pagó cambia la hora, pero no la duración. Sin pagar, vuelve a quedar por confirmar.
+Si ya la pagó cambia la hora, pero no la duración ni el precio. Sin pagar, se cobra la tarifa de hoy y
+vuelve a quedar por confirmar.
 
 ## Qué ve cada uno
 

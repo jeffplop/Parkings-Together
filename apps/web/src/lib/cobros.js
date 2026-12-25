@@ -2,19 +2,25 @@
 // después. Las comparten todas las rutas de pago, para que ningún camino se salte una
 // validación.
 //
+// Con la tarjeta se cumple siempre que:
+//   · Se cobra solo si la reserva sigue en pie y vale lo mismo que al empezar a pagar.
+//   · Un pago no se da por perdido sin preguntarle antes a Transbank.
+//   · Lo que se cobró y la reserva ya no acepta, se devuelve. La deuda se anota antes de
+//     pedir la devolución: si algo se corta en medio, queda a la vista.
+//
 // `bd` es siempre el cliente confiable: el usuario no puede escribir sus propios pagos.
 
 import { randomUUID } from 'node:crypto';
 import { feeMetadata } from './fees';
 import { ESTADOS_ACTIVOS } from './reservas';
-import { webpayAprobado, webpayConfirmar, webpayRefund, webpayStatus } from './webpay';
+import { webpayAprobado, webpayConfirmar, webpayDevolver, webpayDevuelto, webpayStatus } from './webpay';
 
 export const MONTO_MAXIMO = 10_000_000; // tope de seguridad (CLP)
 
 /** El formulario de Webpay dura 10 minutos como máximo (4 en producción). */
 const WEBPAY_VENCE_MS = 15 * 60_000;
 
-const COLUMNAS_PAGO = 'id, reserva_id, amount, status, provider, transaction_id, metadata, created_at';
+export const COLUMNAS_PAGO = 'id, reserva_id, amount, status, provider, transaction_id, metadata, created_at';
 const DUPLICADO = '23505'; // ya hay un pago completado para esa reserva (sql/017)
 
 const rechazo = (status, error, motivo) => ({ ok: false, status, error, motivo });
@@ -78,13 +84,42 @@ async function reparto(bd, { reserva, monto }) {
   return feeMetadata(monto, perfil?.plan);
 }
 
+/** Una reserva que terminó mientras se pagaba también acepta el pago: la plaza se usó. */
+const ACEPTAN_PAGO = [...ESTADOS_ACTIVOS, 'completada'];
+
+/** Por qué `pago` ya no corresponde a su reserva, o null si todo sigue como al empezar. */
+async function impedimento(bd, pago) {
+  const { data: reserva, error } = await bd.from('reservas').select('estado, precio_total').eq('id', pago.reserva_id).maybeSingle();
+  if (error) throw error;
+  if (!ACEPTAN_PAGO.includes(reserva?.estado)) return 'reserva_no_vigente';
+  // Cambió la duración en otra pestaña, con Webpay abierto: pagaría el precio de antes.
+  if (Math.round(Number(reserva.precio_total)) !== Number(pago.amount)) return 'monto_cambiado';
+  const vigente = await pagoVigente(bd, pago.reserva_id);
+  return vigente?.status === 'completed' && vigente.id !== pago.id ? 'reserva_ya_pagada' : null;
+}
+
 /**
  * Una reserva pagada queda confirmada al instante: quien ya pagó no puede llegar sin saber
  * si tiene lugar. El anfitrión todavía puede cancelarla, y entonces se devuelve todo.
+ *
+ * Se confirma solo si conserva el precio que se pagó. Como es una única escritura, la base
+ * la ordena con las demás: si en ese instante la persona cancela o cambia la duración, se
+ * nota aquí o se rechaza allá.
+ * @returns {Promise<string|null>} El impedimento, si lo hubo.
  */
-async function confirmarPagada(bd, reservaId) {
-  const { error } = await bd.from('reservas').update({ estado: 'confirmada' }).eq('id', reservaId).eq('estado', 'pendiente');
-  if (error) console.error('[pagos] pagada sin confirmar', reservaId, error.message);
+async function confirmarPagada(bd, pago) {
+  const { data, error } = await bd
+    .from('reservas')
+    .update({ estado: 'confirmada' })
+    .eq('id', pago.reserva_id)
+    .eq('precio_total', Number(pago.amount))
+    .in('estado', ['pendiente', 'confirmada'])
+    .select('id');
+  if (error) {
+    console.error('[pagos] pagada sin confirmar', pago.reserva_id, error.message);
+    return null;
+  }
+  return data.length > 0 ? null : impedimento(bd, pago);
 }
 
 /**
@@ -110,19 +145,74 @@ export async function registrarPago(bd, cobro, { metadata, ...detalle }) {
     return { pago: { id, transaction_id, status }, repetido: true };
   }
   if (error) throw error;
-  if (data.status === 'completed') await confirmarPagada(bd, cobro.reserva.id);
+  if (data.status === 'completed') await confirmarPagada(bd, { id: data.id, reserva_id: cobro.reserva.id, amount: cobro.monto });
   return { pago: data, repetido: false };
 }
 
-/** Cierra un pago pendiente. Si otro proceso ya lo cerró, no cambia nada. */
-async function cerrar(bd, pago, status, detalle) {
-  const { error } = await bd
+/**
+ * El anfitrión recibió el efectivo. Se anota lo que la reserva vale ahora: pudo cambiar de
+ * duración después de elegir el medio de pago.
+ * @returns {Promise<boolean>} false si no había un pago en efectivo por cobrar.
+ */
+export async function recibirEfectivo(bd, reserva) {
+  const pago = await pagoVigente(bd, reserva.id);
+  if (pago?.provider !== 'efectivo' || pago.status !== 'pending') return false;
+  const monto = Math.round(Number(reserva.precio_total));
+  const { data, error } = await bd
     .from('payments')
-    .update({ status, metadata: { ...pago.metadata, ...detalle } })
+    .update({ status: 'completed', amount: monto, metadata: { ...pago.metadata, ...(await reparto(bd, { reserva, monto })) } })
     .eq('id', pago.id)
-    .eq('status', 'pending');
+    .eq('status', 'pending')
+    .select('id');
   if (error) throw error;
-  return status;
+  return data.length > 0;
+}
+
+// ── Con tarjeta ─────────────────────────────────────────────
+// Estas funciones devuelven el pago como quedó guardado.
+
+const sinDeuda = ({ devolucion_pendiente: _, ...metadata }) => metadata;
+
+/** Estado de un pago para mostrarlo: distingue un cobro que se debe devolver. */
+export const estadoDePago = ({ status, metadata }) =>
+  status !== 'refunded' && metadata?.devolucion_pendiente ? 'por_devolver' : status;
+
+/** Guarda cómo va un pago pendiente. Si otro proceso lo cerró primero, manda lo suyo. */
+async function cerrar(bd, pago, status, detalle) {
+  const { data, error } = await bd
+    .from('payments')
+    .update({ status, metadata: { ...sinDeuda(pago.metadata ?? {}), ...detalle } })
+    .eq('id', pago.id)
+    .eq('status', 'pending')
+    .select(COLUMNAS_PAGO);
+  if (error) throw error;
+  if (data.length > 0) return data[0];
+  const { data: actual, error: errorActual } = await bd.from('payments').select(COLUMNAS_PAGO).eq('id', pago.id).single();
+  if (errorActual) throw errorActual;
+  return actual;
+}
+
+/**
+ * Devuelve el dinero de un cobro. Si no se puede ahora, la deuda queda anotada.
+ * @param {'pending'|'completed'} status  Cómo queda mientras se deba. Con 'pending' la
+ *        reserva cuenta como no pagada, y `revisarPago` vuelve a intentar la devolución.
+ */
+async function reembolsar(bd, pago, status, detalle) {
+  const metadata = { ...sinDeuda(pago.metadata ?? {}), ...detalle };
+  const guardar = async (cambios) => {
+    const { error } = await bd.from('payments').update(cambios).eq('id', pago.id).neq('status', 'refunded');
+    if (error) throw error;
+    return { ...pago, ...cambios };
+  };
+  const conDeuda = await guardar({ status, metadata: { ...metadata, devolucion_pendiente: new Date().toISOString() } });
+  try {
+    if (pago.provider === 'efectivo') throw new Error('el efectivo se devuelve en persona');
+    const devolucion = pago.provider === 'webpay' ? await webpayDevolver(pago.transaction_id, pago.amount) : 'SIMULADA';
+    return await guardar({ status: 'refunded', metadata: { ...metadata, devolucion } });
+  } catch (err) {
+    console.error('[pagos] devolución pendiente', pago.id, err.message);
+    return conDeuda;
+  }
 }
 
 async function guardarResultado(bd, pago, resultado) {
@@ -132,75 +222,100 @@ async function guardarResultado(bd, pago, resultado) {
     response_code: resultado.response_code,
     card_last4: resultado.card_detail?.card_number,
   };
+  if (webpayDevuelto(resultado)) return cerrar(bd, pago, 'refunded', { ...detalle, devolucion: resultado.status });
   if (!webpayAprobado(resultado)) return cerrar(bd, pago, 'failed', detalle);
-  try {
-    await cerrar(bd, pago, 'completed', detalle);
-    await confirmarPagada(bd, pago.reserva_id);
-    return 'completed';
-  } catch (err) {
-    if (err.code !== DUPLICADO) throw err;
-    // Pagó dos veces, en dos pestañas a la vez. Se devuelve el segundo cobro.
-    await webpayRefund(pago.transaction_id, pago.amount);
-    return cerrar(bd, pago, 'refunded', { ...detalle, motivo: 'pago_duplicado' });
+
+  // El banco ya cobró: ese dinero paga la reserva, o se devuelve.
+  let motivo = await impedimento(bd, pago);
+  if (!motivo) {
+    try {
+      const cerrado = await cerrar(bd, pago, 'completed', detalle);
+      if (cerrado.status === 'refunded') return cerrado;
+      motivo = cerrado.status === 'completed' ? await confirmarPagada(bd, cerrado) : 'cerrado_antes';
+      if (!motivo) return cerrado;
+    } catch (err) {
+      if (err.code !== DUPLICADO) throw err;
+      motivo = 'reserva_ya_pagada'; // pagó en dos pestañas a la vez
+    }
   }
+  return reembolsar(bd, pago, 'pending', { ...detalle, motivo });
+}
+
+/**
+ * Cierra un pago que no se hizo, después de comprobarlo en Transbank: dar por perdido uno
+ * que sí se cobró es el peor error posible aquí. Si no contesta, sigue pendiente.
+ */
+async function descartar(bd, pago, status, motivo) {
+  try {
+    const resultado = await webpayStatus(pago.transaction_id);
+    if (webpayAprobado(resultado) || webpayDevuelto(resultado)) return guardarResultado(bd, pago, resultado);
+  } catch (err) {
+    console.error('[pagos] Webpay no dice cómo terminó', pago.id, err.message);
+    // 404 o 422: ya no la reconoce, porque guarda el estado 7 días. Si nunca se confirmó, no
+    // hay nada que esperar; si se confirmó, hay que buscarla en el portal de Transbank.
+    if (pago.metadata?.volvio || ![404, 422].includes(err.status)) return pago;
+  }
+  return cerrar(bd, pago, status, { motivo });
 }
 
 /**
  * Confirma un pago con tarjeta cuando la persona vuelve de Webpay.
  *
  * Antes de cobrar comprueba que siga teniendo sentido: si mientras tanto la reserva se
- * canceló o se pagó por otra vía, no confirma y no hay cobro.
- *
- * @returns {Promise<string>} Estado del pago. 'pending' = no se pudo saber el resultado.
+ * canceló, cambió de precio o se pagó por otra vía, no confirma y no hay cobro.
  */
 export async function confirmarPago(bd, pago) {
-  if (pago.status !== 'pending') return pago.status; // recargó la página
+  if (pago.status !== 'pending') return pago; // recargó la página
+  const motivo = await impedimento(bd, pago);
+  if (motivo) return descartar(bd, pago, 'failed', motivo);
 
-  const { data: reserva, error } = await bd.from('reservas').select('estado').eq('id', pago.reserva_id).maybeSingle();
-  if (error) throw error;
-  if (!ESTADOS_ACTIVOS.includes(reserva?.estado)) return cerrar(bd, pago, 'failed', { motivo: 'reserva_no_vigente' });
-  if ((await pagoVigente(bd, pago.reserva_id))?.status === 'completed') {
-    return cerrar(bd, pago, 'failed', { motivo: 'reserva_ya_pagada' });
-  }
-
+  // Se anota antes de confirmar: desde aquí Transbank puede haber cobrado aunque se corte la
+  // red, y `descartar` ya no lo cierra sin su respuesta.
+  const anotado = await cerrar(bd, pago, 'pending', { volvio: true });
+  if (anotado.status !== 'pending') return anotado;
   const resultado = await webpayConfirmar(pago.transaction_id);
-  if (resultado) return guardarResultado(bd, pago, resultado);
-
-  // Volvió de Webpay pero no se supo cómo terminó: `revisarPago` lo intenta de nuevo.
-  await bd.from('payments').update({ metadata: { ...pago.metadata, volvio: true } }).eq('id', pago.id);
-  return 'pending';
+  return resultado ? guardarResultado(bd, anotado, resultado) : anotado;
 }
 
 /** La persona anuló el pago en Webpay, o se le acabó el tiempo. */
-export function abandonarPago(bd, pago, motivo) {
-  return pago.status === 'pending'
-    ? cerrar(bd, pago, motivo === 'vencido' ? 'expired' : 'failed', { motivo })
-    : pago.status;
+export async function abandonarPago(bd, pago, motivo) {
+  return pago.status === 'pending' ? descartar(bd, pago, motivo === 'vencido' ? 'expired' : 'failed', motivo) : pago;
 }
 
-/** Pregunta a Transbank por un pago con tarjeta que quedó pendiente. */
+/** Averigua cómo terminó un pago con tarjeta que quedó pendiente. */
 export async function revisarPago(bd, pago) {
-  if (pago.status !== 'pending' || pago.provider !== 'webpay') return pago.status;
-  if (pago.metadata?.volvio) return confirmarPago(bd, pago);
+  if (pago.status !== 'pending' || pago.provider !== 'webpay') return pago;
+  if (Date.now() - Date.parse(pago.created_at) > WEBPAY_VENCE_MS) return descartar(bd, pago, 'expired', 'vencido');
+  return pago.metadata?.volvio ? confirmarPago(bd, pago) : pago; // si no volvió, sigue en el formulario
+}
 
-  const estado = await webpayStatus(pago.transaction_id).catch(() => null);
-  if (estado && estado.status !== 'INITIALIZED') return guardarResultado(bd, pago, estado);
-  if (Date.now() - Date.parse(pago.created_at) > WEBPAY_VENCE_MS) return abandonarPago(bd, pago, 'vencido');
-  return 'pending';
+/** Pagos de una reserva que cuentan: los hechos y los que falta cerrar. */
+async function pagosAbiertos(bd, reservaId) {
+  const { data, error } = await bd.from('payments').select(COLUMNAS_PAGO).eq('reserva_id', reservaId).in('status', ['completed', 'pending']);
+  if (error) throw error;
+  return data;
 }
 
 /** Antes de cobrar de nuevo: ¿alguno de los intentos anteriores sí se pagó? */
 export async function yaEstaPagada(bd, reservaId) {
-  if ((await pagoVigente(bd, reservaId))?.status === 'completed') return true;
-  const { data, error } = await bd
+  const pagos = await Promise.all((await pagosAbiertos(bd, reservaId)).map((p) => revisarPago(bd, p)));
+  return pagos.some((p) => p.status === 'completed');
+}
+
+/**
+ * Vuelve a preguntar por los pagos de una persona que quedaron sin respuesta, y por las
+ * devoluciones que Transbank no alcanzó a hacer. Si vuelve a fallar, será la próxima vez.
+ */
+export async function revisarSinRespuesta(bd, usuarioId) {
+  const { data } = await bd
     .from('payments')
     .select(COLUMNAS_PAGO)
-    .eq('reserva_id', reservaId)
+    .eq('user_id', usuarioId)
     .eq('provider', 'webpay')
-    .eq('status', 'pending');
-  if (error) throw error;
-  const estados = await Promise.all(data.map((p) => revisarPago(bd, p)));
-  return estados.includes('completed');
+    .eq('status', 'pending')
+    .eq('metadata->>volvio', 'true');
+  const revisiones = await Promise.allSettled((data ?? []).map((p) => revisarPago(bd, p)));
+  for (const r of revisiones) if (r.status === 'rejected') console.error('[pagos] sin revisar', r.reason?.message);
 }
 
 /** Busca el pago al que se refiere Webpay, por su token o por su orden de compra. */
@@ -218,30 +333,24 @@ export async function buscarPago(bd, { token, orden }) {
 export const nuevaOrden = () => `PT${randomUUID().replace(/-/g, '').slice(0, 24)}`;
 
 /**
- * Qué pasa con el pago cuando se cancela la reserva.
+ * Qué pasa con el dinero cuando se cancela la reserva.
+ * @param {boolean} corresponde  La política da derecho a la devolución.
  * @returns {Promise<'devuelta'|'pendiente'|'no_corresponde'|null>} null = no había un cobro.
  */
 export async function devolverPago(bd, reservaId, corresponde) {
-  const pago = await pagoVigente(bd, reservaId);
-  if (pago?.status !== 'completed') {
-    await bd.from('payments').update({ status: 'expired' }).eq('reserva_id', reservaId).eq('status', 'pending');
-    return null;
-  }
-  if (!corresponde) return 'no_corresponde';
+  const motivo = 'reserva_cancelada';
+  const cierre = (p) => {
+    if (p.status === 'completed') return p;
+    return p.provider === 'webpay' ? descartar(bd, p, 'expired', motivo) : cerrar(bd, p, 'expired', { motivo });
+  };
+  let pagos = await Promise.all((await pagosAbiertos(bd, reservaId)).map(cierre));
 
-  const anotar = (cambios, detalle) =>
-    bd.from('payments').update({ ...cambios, metadata: { ...pago.metadata, ...detalle } }).eq('id', pago.id);
-  try {
-    if (pago.provider === 'efectivo') throw new Error('el efectivo se devuelve en persona');
-    const devolucion = pago.provider === 'webpay' ? await webpayRefund(pago.transaction_id, pago.amount) : null;
-    await anotar({ status: 'refunded' }, { devolucion: devolucion?.type ?? 'SIMULADA' });
-    return 'devuelta';
-  } catch (err) {
-    // La reserva ya se canceló: el dinero se debe. Queda anotado para resolverlo a mano.
-    console.error('[pagos] devolución pendiente', pago.id, err.message);
-    await anotar({}, { devolucion_pendiente: new Date().toISOString() });
-    return 'pendiente';
-  }
+  const cobrado = pagos.find((p) => p.status === 'completed');
+  if (cobrado && !corresponde) return 'no_corresponde';
+  if (cobrado) pagos = [await reembolsar(bd, cobrado, 'completed')];
+  if (pagos.some((p) => p.status === 'refunded')) return 'devuelta';
+  // Se debe, o volvió de Webpay y todavía no se sabe si se cobró.
+  return pagos.some((p) => estadoDePago(p) === 'por_devolver' || (p.status === 'pending' && p.metadata?.volvio)) ? 'pendiente' : null;
 }
 
 const LOTE = 100; // ids por consulta, para no armar una URL demasiado larga
@@ -265,10 +374,15 @@ export async function conEstadoDePago(bd, reservas, conComision = false) {
         .in('status', ['completed', 'pending', 'refunded']),
     ),
   );
-  const estadoDe = ({ status, provider, metadata }) => {
-    if (status === 'completed') return metadata?.devolucion_pendiente ? 'por_devolver' : 'pagada';
-    if (status === 'refunded') return 'devuelta';
-    return provider === 'efectivo' ? 'efectivo' : null;
+  // Lo devuelto en una reserva que sigue en pie fue un cobro que no le correspondía (cambió
+  // de precio mientras se pagaba): todavía hay que pagarla.
+  const enPie = new Set(reservas.filter((r) => ESTADOS_ACTIVOS.includes(r.estado)).map((r) => r.id));
+  const estadoDe = (p) => {
+    const estado = estadoDePago(p);
+    if (estado === 'completed') return 'pagada';
+    if (estado === 'pending') return p.provider === 'efectivo' ? 'efectivo' : null;
+    if (enPie.has(p.reserva_id)) return null;
+    return estado === 'refunded' ? 'devuelta' : 'por_devolver';
   };
   const PRIORIDAD = [null, 'efectivo', 'devuelta', 'pagada', 'por_devolver'];
   const mejor = new Map();

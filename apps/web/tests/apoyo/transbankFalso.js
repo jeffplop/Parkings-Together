@@ -17,6 +17,12 @@ export function crearTransbank() {
     llamadas,
     /** Nombre de las operaciones que deben fallar por red: 'create' | 'commit' | 'status' | 'refund'. */
     caidas: new Set(),
+    /** Operaciones que Transbank alcanza a hacer, pero cuya respuesta se pierde. */
+    sinRespuesta: new Set(),
+    /** Lo que pasa en otra parte mientras Transbank responde: { commit: async () => … }. */
+    durante: {},
+    /** Contesta 200 a la devolución, con el código de que no se hizo. */
+    rechazaDevolver: false,
     pagar(token, { rechazada = false } = {}) {
       transacciones.get(token).formulario = rechazada ? 'rechazada' : 'aprobada';
     },
@@ -40,11 +46,14 @@ export function crearTransbank() {
       }
       if (operacion === 'refund') {
         if (t.status !== 'AUTHORIZED') return responder({ error_message: 'Invalid status' }, 422);
+        if (tbk.rechazaDevolver) return responder({ type: 'NULLIFIED', response_code: 1 });
         t.status = 'REVERSED';
         t.devuelto = JSON.parse(body).amount;
-        return responder({ type: 'REVERSED' });
       }
-      return responder(ver(t));
+      const respuesta = responder(operacion === 'refund' ? { type: 'REVERSED' } : ver(t));
+      await tbk.durante[operacion]?.();
+      if (tbk.sinRespuesta.has(operacion)) throw new TypeError('fetch failed');
+      return respuesta;
     },
   };
   return tbk;
