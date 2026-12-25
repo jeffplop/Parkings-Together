@@ -1,65 +1,47 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import Script from 'next/script';
+import { GA_ID, decidir, useConsentimiento } from '../lib/consentimiento';
+import ui from './ui/ui.module.css';
+import s from './marco/instalar.module.css';
 
-// GA4 con consentimiento de cookies.
-//   • Sin NEXT_PUBLIC_GA_ID: el componente es INERTE (no banner, no scripts, no
-//     cookies, no tracking). Ideal para dejarlo listo sin activar nada todavía.
-//   • Con GA_ID: muestra un banner de consentimiento y SOLO carga gtag si el
-//     usuario acepta (privacidad por defecto). El estado se guarda en
-//     localStorage para no volver a preguntar.
-//   • La configuración de gtag se hace aquí y no en un <script> en línea, porque la
-//     CSP del sitio solo ejecuta los scripts en línea que genera el build.
-const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
+function gtag() {
+  window.dataLayer.push(arguments); // gtag.js espera este objeto, no un arreglo.
+}
 
-export default function Analytics() {
-  const [consent, setConsent] = useState(null); // null = aún no decide
+/**
+ * Cuenta las páginas vistas. Se envía la ruta sin sus parámetros, porque ahí va lo que la
+ * persona buscó y el código de sus reservas. Se configura aquí y no en un <script> en línea
+ * por la CSP (docs/adr/0003).
+ */
+function Medicion() {
+  const ruta = usePathname();
 
   useEffect(() => {
-    if (!GA_ID) return;
-    try {
-      const saved = localStorage.getItem('pt-cookie-consent');
-      if (saved === 'accepted') setConsent(true);
-      else if (saved === 'rejected') setConsent(false);
-    } catch {
-      /* sin localStorage: se queda en null y se vuelve a preguntar */
-    }
+    window.dataLayer ??= [];
+    gtag('js', new Date());
+    gtag('config', GA_ID, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
   }, []);
 
   useEffect(() => {
-    if (!GA_ID || consent !== true) return;
-    window.dataLayer = window.dataLayer || [];
-    // gtag.js espera el objeto `arguments`, no un arreglo.
-    function gtag() { window.dataLayer.push(arguments); }
-    gtag('js', new Date());
-    gtag('config', GA_ID);
-  }, [consent]);
+    gtag('event', 'page_view', { page_location: window.location.origin + ruta, page_referrer: document.referrer.split('?')[0] });
+  }, [ruta]);
 
-  if (!GA_ID) return null;
+  return <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="afterInteractive" />;
+}
 
-  const decide = (value) => {
-    try { localStorage.setItem('pt-cookie-consent', value ? 'accepted' : 'rejected'); } catch {}
-    setConsent(value);
-  };
-
+/** Google Analytics, solo si hay un identificador configurado y la persona aceptó. */
+export default function Analytics() {
+  const decision = useConsentimiento();
+  if (!GA_ID || decision === 'rejected' || decision === undefined) return null;
+  if (decision === 'accepted') return <Medicion />;
   return (
-    <>
-      {consent === true && (
-        <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="afterInteractive" />
-      )}
-
-      {consent === null && (
-        <div className="cookie-banner" role="dialog" aria-label="Consentimiento de cookies">
-          <p>
-            Usamos cookies de analítica para entender cómo se usa el sitio y mejorarlo.
-            Puedes aceptarlas o rechazarlas. <a href="/privacidad">Más información</a>.
-          </p>
-          <div className="cookie-actions">
-            <button type="button" onClick={() => decide(false)} className="btn-cyber-secondary">Rechazar</button>
-            <button type="button" onClick={() => decide(true)} className="btn-cyber-primary">Aceptar</button>
-          </div>
-        </div>
-      )}
-    </>
+    <section className={`no-imprimir ${s.aviso}`} aria-label="Medición de visitas">
+      <p>¿Nos dejas contar tus visitas con Google Analytics? Sirve para mejorar el sitio, no para publicidad. <Link href="/privacidad#navegador">Más detalles</Link></p>
+      <button type="button" className={`${ui.boton} ${ui.secundario} ${ui.compacto}`} onClick={() => decidir(false)}>Rechazar</button>
+      <button type="button" className={`${ui.boton} ${ui.secundario} ${ui.compacto}`} onClick={() => decidir(true)}>Aceptar</button>
+    </section>
   );
 }

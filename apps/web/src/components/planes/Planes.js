@@ -8,6 +8,7 @@ import { api, mensajeDeError } from '../../lib/api';
 import { pesos } from '../../lib/formato';
 import { FAQ, nombreDePlan, PLANES, precioCiclo } from '../../lib/planes';
 import Aviso from '../ui/Aviso';
+import Preguntas from '../ui/Preguntas';
 import ui from '../ui/ui.module.css';
 import CuantoRecibo from './CuantoRecibo';
 import s from './planes.module.css';
@@ -123,12 +124,7 @@ export default function Planes({ demostracion }) {
 
       <section className={s.preguntas}>
         <h2>Preguntas frecuentes</h2>
-        {FAQ.map(({ q, a }) => (
-          <details key={q}>
-            <summary>{q}</summary>
-            <p>{a}</p>
-          </details>
-        ))}
+        <Preguntas preguntas={FAQ} />
       </section>
     </div>
   );

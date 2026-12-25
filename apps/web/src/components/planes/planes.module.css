@@ -29,9 +29,6 @@
 
 .calculadora { margin-top: 44px; padding: 26px 24px; background: #0f1a2e; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 18px; }
 .controles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 32px; margin: 20px 0 24px; }
-.deslizador span { display: flex; justify-content: space-between; gap: 12px; color: #cbd5e1; font-size: 0.92rem; }
-.deslizador output { color: #f8fafc; font-weight: 700; }
-.deslizador input { width: 100%; height: 32px; accent-color: #3b82f6; cursor: pointer; }
 .tablaCaja { overflow-x: auto; }
 .calculadora table { width: 100%; border-collapse: collapse; color: #cbd5e1; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
 .calculadora :is(th, td) { padding: 11px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.16); text-align: right; white-space: nowrap; }
@@ -44,12 +41,6 @@
 
 .preguntas { max-width: 760px; margin-top: 48px; }
 .preguntas h2 { margin-bottom: 10px; }
-.preguntas details { border-bottom: 1px solid rgba(148, 163, 184, 0.2); }
-.preguntas summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 2px; color: #f1f5f9; font-weight: 600; cursor: pointer; list-style: none; }
-.preguntas summary::-webkit-details-marker { display: none; }
-.preguntas summary::after { content: '\f078'; color: #94a3b8; font-family: 'Iconos'; font-size: 0.75rem; font-weight: 900; }
-.preguntas details[open] summary::after { content: '\f077'; }
-.preguntas p { padding: 0 2px 18px; color: #cbd5e1; line-height: 1.65; }
 
 @media (max-width: 480px) {
   .plan, .calculadora { padding: 20px 16px; }

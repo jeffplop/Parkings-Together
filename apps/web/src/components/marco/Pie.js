@@ -24,6 +24,7 @@ export default function Pie() {
           <li><a href={`mailto:${CONTACTO}`}>Contacto</a></li>
         </ul>
       </nav>
+      <p className={s.firma}>© 2026 {NOMBRE} · Dareko</p>
     </footer>
   );
 }

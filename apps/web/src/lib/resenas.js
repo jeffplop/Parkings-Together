@@ -4,6 +4,9 @@
 
 import { supabase } from '@parkings/supabase-db';
 import { nombreCorto } from './formato';
+import { clienteConfiable } from './sesion';
+
+const ULTIMAS = 3;
 
 export const SIN_RESENAS = Object.freeze({ total: 0, promedio: 0, distribucion: Object.freeze({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }) });
 
@@ -29,6 +32,24 @@ export async function leerResenas(estacionamientoId) {
   }
   if (resumen.total) resumen.promedio /= resumen.total;
   return { resenas, resumen };
+}
+
+/** Las opiniones con comentario más recientes. Sin la clave de servicio RLS no deja leerlas: devuelve []. */
+export async function leerUltimas() {
+  const bd = clienteConfiable(supabase);
+  const { data, error } = await bd
+    .from('reservas')
+    .select('id, calificacion, comentario, conductor_id, estacionamiento:estacionamientos(id, nombre, activo)')
+    .gt('calificacion', 0)
+    .order('calificada_at', { ascending: false })
+    .limit(30);
+  if (error) throw error;
+  const ultimas = data.filter((r) => r.comentario?.trim() && r.estacionamiento?.activo).slice(0, ULTIMAS);
+  const { data: autores } = await bd.from('perfiles').select('id, nombre, apellido').in('id', ultimas.map((r) => r.conductor_id));
+  return ultimas.map(({ id, calificacion, comentario, conductor_id: autor, estacionamiento: lugar }) => {
+    const { nombre, apellido } = autores?.find((p) => p.id === autor) ?? {};
+    return { id, calificacion, comentario, autor: nombreCorto(nombre, apellido), lugar: { id: lugar.id, nombre: lugar.nombre } };
+  });
 }
 
 /**

@@ -88,6 +88,7 @@
 .pieMarca { max-width: 300px; }
 .pieMarca .marca { margin-bottom: 10px; }
 .pie nav { display: flex; gap: 56px; }
+.firma { flex-basis: 100%; font-size: 0.82rem; }
 .pie a { display: inline-block; padding: 5px 0; color: #cbd5e1; }
 .pie a:hover { color: #fff; text-decoration: underline; }
 

@@ -45,17 +45,18 @@ function iconoDeGrupo(grupo) {
  * @param {{lat,lng}|null} ubicacion       Dónde está la persona (null si no se sabe).
  * @param {number|null} radio              Km alrededor del centro; null = todo el país.
  * @param {Function} onElegir              Recibe el estacionamiento elegido.
- * @param {Function} onMover               Recibe { lat, lng, km } cuando la persona mueve el mapa.
+ * @param {Function} [onMover]             Recibe { lat, lng, km } cuando la persona mueve el mapa.
+ * @param {boolean} [incrustado]           Dentro de una página larga: no captura la rueda ni el dedo.
  */
-export default function Mapa({ centro, ubicacion, radio, lugares, seleccionadoId, onElegir, onMover }) {
+export default function Mapa({ centro = null, ubicacion = null, radio = null, lugares, seleccionadoId = null, onElegir, onMover, incrustado = false }) {
   const [mapa, setMapa] = useState(null);
   const grupo = useRef(null);
   const pines = useRef(new Map());
   const elegir = useEffectEvent(onElegir);
-  const mover = useEffectEvent(onMover);
+  const mover = useEffectEvent((vista) => onMover?.(vista));
 
   const montar = useCallback((nodo) => {
-    const m = L.map(nodo, { zoomControl: false }).setView([-33.4489, -70.6693], 12);
+    const m = L.map(nodo, { zoomControl: false, scrollWheelZoom: !incrustado, dragging: !(incrustado && L.Browser.mobile) }).setView([-33.4489, -70.6693], 12);
     L.control.zoom({ position: 'topright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(m);
     L.tileLayer(MAP_TILES_URL, MAP_TILES_OPTIONS).addTo(m);
     grupo.current = L.markerClusterGroup({ maxClusterRadius: 50, showCoverageOnHover: false, iconCreateFunction: iconoDeGrupo, animate: !sinMovimiento() }).addTo(m);
@@ -68,7 +69,7 @@ export default function Mapa({ centro, ubicacion, radio, lugares, seleccionadoId
       setMapa(null);
       m.remove();
     };
-  }, []);
+  }, [incrustado]);
 
   // Encuadra la zona de búsqueda.
   useEffect(() => {

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { GA_ID, useConsentimiento } from '../lib/consentimiento';
 import ui from './ui/ui.module.css';
 import s from './marco/instalar.module.css';
 
@@ -8,6 +9,7 @@ const DESCARTADO = 'pt_pwa_dismissed';
 /** Ofrece instalar el sitio como aplicación cuando el navegador lo permite. Se pregunta una sola vez. */
 export default function PWAInstallPrompt() {
   const [invitacion, setInvitacion] = useState(null);
+  const decision = useConsentimiento();
 
   useEffect(() => {
     if (localStorage.getItem(DESCARTADO)) return undefined;
@@ -24,7 +26,8 @@ export default function PWAInstallPrompt() {
     };
   }, []);
 
-  if (!invitacion) return null;
+  // La pregunta sobre la medición ocupa el mismo lugar: una a la vez.
+  if (!invitacion || (GA_ID && decision === null)) return null;
 
   const responder = (instalar) => {
     if (instalar) invitacion.prompt();

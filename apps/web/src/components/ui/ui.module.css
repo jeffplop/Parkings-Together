@@ -96,3 +96,14 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.deslizador span { display: flex; justify-content: space-between; gap: 12px; color: #cbd5e1; font-size: 0.92rem; }
+.deslizador output { color: #f8fafc; font-weight: 700; }
+.deslizador input { width: 100%; height: 32px; accent-color: #3b82f6; cursor: pointer; }
+
+.pregunta { border-bottom: 1px solid rgba(148, 163, 184, 0.2); }
+.pregunta summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 2px; color: #f1f5f9; font-weight: 600; cursor: pointer; list-style: none; }
+.pregunta summary::-webkit-details-marker { display: none; }
+.pregunta summary::after { content: '\f078'; color: #94a3b8; font-family: 'Iconos'; font-size: 0.75rem; font-weight: 900; }
+.pregunta[open] summary::after { content: '\f077'; }
+.pregunta p { max-width: 68ch; padding: 0 2px 18px; color: #cbd5e1; line-height: 1.65; }

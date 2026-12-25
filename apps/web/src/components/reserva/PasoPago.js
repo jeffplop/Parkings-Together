@@ -87,7 +87,7 @@ export default function PasoPago({ lugar, ventana, plaza, precio, error, ocupado
 
       <p className={ui.ayuda}>
         El servicio lo presta el anfitrión; Parkings Together gestiona la reserva y el pago. Al confirmar aceptas los{' '}
-        <Link href="/terminos" target="_blank">Términos y condiciones</Link>.
+        <Link href="/terminos" target="_blank">términos de uso</Link>.
       </p>
       <div className={s.botones}>
         <button type="button" className={`${ui.boton} ${ui.secundario}`} onClick={onVolver} disabled={ocupado}>Volver</button>

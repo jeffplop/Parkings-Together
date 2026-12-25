@@ -1,103 +1,97 @@
 import Link from 'next/link';
+import CambiarDecision from '../../src/components/legal/CambiarDecision';
+import Documento, { Correo, Responsable } from '../../src/components/legal/Documento';
+import Tabla from '../../src/components/legal/Tabla';
+import { NOMBRE } from '../../src/lib/sitio';
 
 export const metadata = {
-  title: 'Política de Privacidad',
-  description: 'Cómo Parkings Together recopila, usa y protege tus datos personales, conforme a la Ley N° 19.628 de Chile.',
+  title: 'Política de privacidad',
+  description: `Qué datos usa ${NOMBRE}, para qué, quién los ve y cómo los descargas o los borras.`,
   alternates: { canonical: '/privacidad' },
 };
 
-export default function PrivacidadPage() {
-  return (
-    <div className="legal-wrap">
-      <span className="legal-kicker">Legal</span>
-      <h1>Política de Privacidad</h1>
-      <p className="legal-updated">Última actualización: diciembre de 2026</p>
+const EN_CORTO = [
+  'No vendemos tus datos ni los usamos para publicidad.',
+  'Los demás ven tu nombre y la inicial de tu apellido. Tu correo y tu teléfono, no.',
+  'La dirección exacta de una casa la ve solo quien tiene una reserva confirmada ahí.',
+  'El número de tu tarjeta lo ve solo Transbank.',
+  'Descargas todo lo que guardamos y cierras tu cuenta desde tu perfil, sin pedir permiso.',
+];
 
-      <div className="legal-note">
-        Este documento es una plantilla de referencia. Antes de publicarlo en producción,
-        conviene que lo revise un abogado para ajustarlo a tu operación real.
-      </div>
+const DATOS = [
+  ['Nombre, apellido y correo', 'Crear tu cuenta y dejarte recuperarla.', 'Los demás ven tu nombre y la inicial de tu apellido. Tu correo, solo nosotros.'],
+  ['Contraseña', 'Entrar a tu cuenta.', 'Nadie. Se guarda de una forma que no permite leerla, ni a nosotros.'],
+  ['Teléfono, si lo agregas', 'Llamarte si hay un problema con una reserva.', 'Solo nosotros.'],
+  ['Foto de perfil, si la subes', 'Acompañar tus reseñas.', 'Cualquiera que las lea.'],
+  ['Que necesitas plazas accesibles, si lo marcas', 'Mostrarte primero esas plazas.', 'Solo nosotros. Puede decir algo de tu salud: lo guardas si quieres y lo quitas cuando quieras.'],
+  ['Vehículo y patente, si los agregas', 'Que el anfitrión reconozca tu auto.', 'El anfitrión de cada reserva donde los indicas.'],
+  ['Estacionamientos que publicas', 'Que otros los encuentren y los reserven.', 'Cualquiera ve las fotos, el precio, la comuna y un punto a menos de 100 metros. La dirección, solo quien tiene una reserva confirmada.'],
+  ['Reservas', 'Guardar tu plaza y resolver problemas.', 'Tú y la otra persona de la reserva. Quien lea tu código QR ve el horario, la plaza y el pago, sin tu nombre.'],
+  ['Pagos: monto, fecha, autorización y últimos cuatro dígitos', 'Darte un comprobante y devolverte el dinero si corresponde.', 'Tú, nosotros y Transbank.'],
+  ['Mensajes', 'Coordinar la reserva.', 'La persona con quien hablas.'],
+  ['Reseñas y sus fotos', 'Ayudar a elegir a quien viene después.', 'Cualquiera, con tu nombre corto.'],
+];
 
-      <p>
-        En <strong>Parkings Together</strong> respetamos tu privacidad. Esta política explica qué datos
-        recopilamos, con qué finalidad, cómo los protegemos y qué derechos tienes sobre ellos, de acuerdo
-        con la <strong>Ley N° 19.628 sobre Protección de la Vida Privada</strong> de Chile.
-      </p>
+const PROVEEDORES = [
+  ['Supabase', 'Guarda la base de datos, las cuentas y las fotos, en Estados Unidos.'],
+  ['Vercel', 'Aloja el sitio, en Estados Unidos. Registra la dirección IP y la página de cada visita para operarlo y protegerlo.'],
+  ['Transbank', 'Cobra los pagos con tarjeta en su propia página.'],
+  ['Esri', 'Entrega las imágenes del mapa. Tu navegador se las pide directamente, así que ve tu dirección IP y la zona que miras.'],
+  ['geojs.io e ipwho.is', 'Estiman tu ciudad por tu dirección IP, solo si no compartes tu ubicación.'],
+  ['OpenStreetMap', 'Convierte una dirección en un punto del mapa. Le pregunta nuestro servidor, sin decirle quién eres.'],
+];
 
-      <h2>1. Datos que recopilamos</h2>
+const SECCIONES = [
+  ['responsable', 'Quién responde por tus datos', <Responsable key="r" />],
+  ['datos', 'Qué guardamos y quién lo ve', <Tabla key="d" columnas={['Dato', 'Para qué', 'Quién lo ve']} filas={DATOS} />],
+  [
+    'ubicacion',
+    'Tu ubicación',
+    <div key="u">
+      <p>El mapa te pide permiso para usar el GPS. Si no lo das, estima tu ciudad por tu dirección IP. En los dos casos puedes escribir a dónde vas y buscar igual.</p>
+      <p>El mapa le manda a nuestro servidor el punto que estás mirando, para responder con lo que hay cerca. No lo guardamos en la base de datos ni lo asociamos a tu cuenta.</p>
+    </div>,
+  ],
+  [
+    'proveedores',
+    'Con quién trabajamos',
+    <div key="p">
+      <Tabla columnas={['Servicio', 'Qué hace con tus datos']} filas={PROVEEDORES} />
+      <p>Fuera de ellos, entregamos datos solo si una ley o un tribunal lo exige.</p>
+    </div>,
+  ],
+  [
+    'navegador',
+    'Lo que queda en tu navegador',
+    <div key="n">
+      <p>No usamos cookies propias. En el almacenamiento de tu navegador quedan tu sesión, para no pedirte la contraseña cada vez; el borrador de una reserva, hasta que cierras la pestaña; y lo que respondiste cuando ofrecimos instalar la aplicación o medir las visitas.</p>
+      <CambiarDecision />
+    </div>,
+  ],
+  [
+    'plazo',
+    'Cuánto tiempo los guardamos',
+    <div key="t">
+      <p>Mientras tengas tu cuenta. Cuando la cierras borramos en ese momento tu nombre, correo, teléfono, fotos, vehículos y favoritos, y retiramos tus estacionamientos.</p>
+      <p>Lo que también es de otra persona queda sin tu nombre: las reservas y sus pagos, porque la ley tributaria obliga a conservar los cobros; tus reseñas; y los mensajes que ya enviaste.</p>
+    </div>,
+  ],
+  [
+    'derechos',
+    'Tus derechos',
+    <div key="e">
+      <p>La Ley 19.628 te permite saber qué datos tuyos tenemos, corregirlos, borrarlos y bloquear su uso. Casi todo lo haces sin escribirnos:</p>
       <ul>
-        <li><strong>De tu cuenta:</strong> nombre, correo electrónico y, opcionalmente, teléfono.</li>
-        <li><strong>De ubicación:</strong> tu posición aproximada, solo cuando autorizas la geolocalización en tu navegador, para mostrarte plazas cercanas.</li>
-        <li><strong>De publicación:</strong> si arriendas, la dirección, precio, horarios y fotos de tu plaza.</li>
-        <li><strong>De reservas:</strong> el historial de plazas que reservas o publicas.</li>
-        <li><strong>De pagos:</strong> los pagos se procesan a través de <strong>Webpay (Transbank)</strong>. No almacenamos los datos de tu tarjeta en nuestros servidores.</li>
-        <li><strong>De reseñas:</strong> las valoraciones y comentarios que publicas.</li>
+        <li>En <Link href="/profile">Mi perfil</Link> los corriges.</li>
+        <li>En <Link href="/profile?tab=cuenta">Mi perfil, Cuenta</Link>, descargas una copia de todo o cierras tu cuenta.</li>
       </ul>
+      <p>Para lo demás, escríbenos a <Correo />. La ley nos da dos días hábiles para responderte; si no lo hacemos, puedes reclamar ante el juzgado civil.</p>
+    </div>,
+  ],
+  ['menores', 'Menores de edad', <p key="m">El sitio es para mayores de 18 años. Si crees que un menor abrió una cuenta, escríbenos y la cerramos.</p>],
+  ['cambios', 'Si esto cambia', <p key="c">Publicaremos aquí la versión nueva con su fecha. Si queremos usar tus datos para algo distinto, te lo preguntaremos antes.</p>],
+];
 
-      <h2>2. Finalidad del tratamiento</h2>
-      <p>
-        Usamos tus datos para operar la plataforma: crear y gestionar tu cuenta, conectar a conductores con
-        propietarios, procesar reservas y pagos, mostrar plazas cercanas, habilitar las reseñas y mejorar el servicio.
-      </p>
-
-      <h2>3. Geolocalización</h2>
-      <p>
-        La ubicación solo se obtiene con tu permiso explícito a través del navegador y se usa para buscar plazas
-        cercanas. Puedes revocar este permiso en cualquier momento desde la configuración de tu navegador.
-      </p>
-
-      <h2>4. Pagos</h2>
-      <p>
-        Los pagos se realizan mediante Webpay (Transbank), que cumple con los estándares de seguridad de la industria
-        (PCI-DSS). Parkings Together no accede ni almacena los números de tarjeta.
-      </p>
-
-      <h2>5. Con quién compartimos datos</h2>
-      <p>
-        No vendemos tus datos. Los compartimos únicamente con los proveedores necesarios para operar: el servicio de
-        base de datos y autenticación donde se aloja la plataforma, y Transbank para procesar pagos. También podemos
-        divulgarlos si la ley lo exige.
-      </p>
-
-      <h2>6. Cookies</h2>
-      <p>
-        Usamos cookies esenciales para mantener tu sesión. Si en el futuro incorporamos herramientas de analítica,
-        te informaremos y solicitaremos tu consentimiento antes de activar cookies no esenciales.
-      </p>
-
-      <h2>7. Seguridad</h2>
-      <p>
-        Aplicamos medidas técnicas razonables para proteger tus datos (conexión cifrada HTTPS, control de acceso y
-        buenas prácticas de seguridad). Ningún sistema es infalible, pero trabajamos para reducir los riesgos.
-      </p>
-
-      <h2>8. Tus derechos</h2>
-      <p>
-        Conforme a la Ley N° 19.628, puedes solicitar el <strong>acceso, rectificación, cancelación u oposición</strong>
-        respecto de tus datos personales. Para ejercerlos, escríbenos y responderemos en un plazo razonable.
-      </p>
-
-      <h2>9. Conservación</h2>
-      <p>
-        Conservamos tus datos mientras mantengas tu cuenta activa o según lo exijan las obligaciones legales. Luego,
-        los eliminamos o anonimizamos.
-      </p>
-
-      <h2>10. Menores de edad</h2>
-      <p>La plataforma está dirigida a personas mayores de 18 años.</p>
-
-      <h2>11. Cambios en esta política</h2>
-      <p>
-        Podemos actualizar esta política. Publicaremos la versión vigente en esta página con su fecha de actualización.
-      </p>
-
-      <h2>12. Contacto</h2>
-      <p>
-        Para consultas sobre privacidad o para ejercer tus derechos, escríbenos a{' '}
-        <a href="mailto:contacto@parkingstogether.cl">contacto@parkingstogether.cl</a>.
-      </p>
-
-      <Link href="/" className="legal-back"><i className="fa-solid fa-arrow-left"></i> Volver al inicio</Link>
-    </div>
-  );
+export default function Privacidad() {
+  return <Documento titulo="Política de privacidad" bajada="Qué datos usamos, para qué, quién los ve y cómo te los llevas o los borras." enCorto={EN_CORTO} secciones={SECCIONES} />;
 }

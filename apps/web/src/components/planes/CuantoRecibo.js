@@ -2,17 +2,9 @@ import { useState } from 'react';
 import { splitAmount } from '../../lib/fees';
 import { pesos } from '../../lib/formato';
 import { COMISION_ANFITRION, mesesToPayback, PLANES, precioCiclo } from '../../lib/planes';
+import Deslizador from '../ui/Deslizador';
 import ui from '../ui/ui.module.css';
 import s from './planes.module.css';
-
-function Deslizador({ etiqueta, valor, texto, onCambio, ...limites }) {
-  return (
-    <label className={s.deslizador}>
-      <span>{etiqueta} <output>{texto}</output></span>
-      <input type="range" value={valor} aria-valuetext={texto} onChange={(e) => onCambio(Number(e.target.value))} {...limites} />
-    </label>
-  );
-}
 
 /** Compara lo que recibe el anfitrión con cada plan, usando las mismas comisiones que se cobran. */
 export default function CuantoRecibo({ ciclo }) {

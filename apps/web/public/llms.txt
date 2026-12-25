@@ -1,32 +1,38 @@
 # Parkings Together
 
-> Plataforma chilena de estacionamientos compartidos: conecta a conductores que buscan dónde estacionar con propietarios que arriendan su plaza disponible por horas. Reserva en segundos, con ubicación en mapa, perfiles verificados y reseñas.
+> Sitio chileno para reservar estacionamiento por hora en casas y recintos de particulares, y para arrendar el propio cuando está vacío.
 
-Parkings Together es un marketplace de estacionamiento peer-to-peer enfocado en Chile. Un conductor encuentra una plaza cercana por GPS o mapa, la reserva y recibe la dirección navegable; un propietario publica su estacionamiento, fija precio y horarios, y genera ingresos con un espacio que estaba vacío.
+El conductor escribe a dónde va y ve los estacionamientos cercanos con los minutos a pie y el precio por toda su estadía. Elige la hora y la plaza, paga con tarjeta (Webpay, de Transbank) o en efectivo al llegar, y muestra un comprobante con código QR. El anfitrión publica gratis, pone el precio y recibe las reservas en su panel.
 
-## Qué resuelve
-- Conductores: dejar de dar vueltas buscando estacionamiento. Filtrado por zona, precio y disponibilidad; reserva inmediata que bloquea la plaza.
-- Propietarios: monetizar una plaza ociosa con control total de precio y horarios.
-- Incluye soporte para plazas de movilidad reducida (PMR).
+## Preguntas frecuentes
 
-## Cómo funciona
-1. Ubicación: el conductor activa su GPS o busca en el mapa.
-2. Elige: selecciona la plaza según horario y presupuesto.
-3. Reserva: confirma y la plaza queda bloqueada al instante.
-4. Llega: recibe dirección navegable, sin sorpresas.
+### ¿Cuánto cuesta reservar?
+Lo que publica cada anfitrión, por hora, por día o por minuto. Ves el total de tu estadía antes de confirmar y no le sumamos ningún cargo.
 
-## Datos clave
-- País: Chile.
-- Modelo: marketplace entre particulares (C2C).
-- Confianza: perfiles verificados, sistema de reseñas y valoración real por plaza.
-- Pagos: integración con Webpay (Transbank).
+### ¿Cómo se paga?
+Con tarjeta a través de Webpay, y la reserva queda confirmada al instante. También puedes pagar en efectivo al llegar, si el anfitrión acepta tu reserva.
 
-## Secciones del sitio
-- Inicio: resumen y acceso rápido a "buscar cerca de mí".
-- Mapa: búsqueda de plazas por ubicación.
-- Ranking: plazas y arrendadores mejor valorados.
-- Premium: beneficios para usuarios frecuentes.
-- Registro / Ingresar: cuenta de conductor o propietario.
+### ¿Puedo cancelar?
+Sí. Puedes cancelar y recuperar el 100 % hasta 15 minutos después de la hora de llegada. Si cancela el anfitrión, siempre se te devuelve todo.
 
-## Contacto
-- Sitio: https://parkings-web.vercel.app
+### ¿Cuándo recibo la dirección exacta?
+Cuando se confirma tu reserva. Antes ves la comuna y un punto aproximado en el mapa, porque muchos estacionamientos son casas particulares.
+
+### ¿Y si llego y la plaza está ocupada?
+Escríbele al anfitrión por el chat. Si no lo resuelve, cancela desde Mis reservas: hasta 15 minutos después de tu hora de llegada recuperas todo lo que pagaste con tarjeta.
+
+### ¿Cuánto cuesta publicar mi estacionamiento?
+Nada. Descontamos 15% de cada reserva pagada con tarjeta, y con el plan gratuito puedes tener hasta 3 estacionamientos publicados.
+
+### ¿Hay plazas para personas con movilidad reducida?
+Sí. En el mapa puedes ver solo las accesibles y, si lo guardas en tu perfil, el mapa parte siempre con ese filtro.
+
+## Páginas
+
+- [Mapa](https://parkings-web.vercel.app/mapa): buscar por destino, tiempo de estadía, precio y accesibilidad
+- [Mejor evaluados](https://parkings-web.vercel.app/ranking): según las reseñas de quienes ya reservaron
+- [Planes y comisiones](https://parkings-web.vercel.app/premium): cuánto recibe un anfitrión en cada plan
+- [Términos de uso](https://parkings-web.vercel.app/terminos)
+- [Privacidad](https://parkings-web.vercel.app/privacidad)
+
+Contacto: contacto@parkingstogether.cl

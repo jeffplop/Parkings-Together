@@ -18,8 +18,8 @@
 // Formulario de pago de Webpay Plus (integración y producción).
 const TRANSBANK = ['https://webpay3gint.transbank.cl', 'https://webpay3g.transbank.cl'];
 
-// Geocodificación de direcciones y ubicación aproximada por IP.
-const GEO = ['https://nominatim.openstreetmap.org', 'https://get.geojs.io', 'https://ipwho.is'];
+// Ubicación aproximada por IP. Las direcciones las consulta el servidor, no el navegador.
+const GEO = ['https://get.geojs.io', 'https://ipwho.is'];
 
 // Google Analytics 4 (solo si hay un identificador configurado).
 const GA_SCRIPT = 'https://www.googletagmanager.com';
@@ -81,9 +81,9 @@ export function construirCsp({
   const directivas = {
     'default-src': ["'self'"],
     'script-src': scriptSrc,
-    // styled-jsx y los atributos `style` de React necesitan estilos en línea.
-    'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://cdnjs.cloudflare.com'],
-    'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://cdnjs.cloudflare.com'],
+    // Leaflet y los atributos `style` de React necesitan estilos en línea.
+    'style-src': ["'self'", "'unsafe-inline'"],
+    'font-src': ["'self'", 'data:'],
     // Fotos de los usuarios, teselas del mapa y vistas previas antes de subir.
     'img-src': ["'self'", 'data:', 'blob:', 'https:'],
     'connect-src': [

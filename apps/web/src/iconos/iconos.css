@@ -34,7 +34,6 @@
 .fa-circle-xmark::before { content: '\f057'; }
 .fa-clock::before { content: '\f017'; }
 .fa-clock-rotate-left::before { content: '\f1da'; }
-.fa-coins::before { content: '\f51e'; }
 .fa-comment::before { content: '\f075'; }
 .fa-comments::before { content: '\f086'; }
 .fa-credit-card::before { content: '\f09d'; }
@@ -45,7 +44,6 @@
 .fa-eye-slash::before { content: '\f070'; }
 .fa-flag-checkered::before { content: '\f11e'; }
 .fa-gauge-high::before { content: '\f625'; }
-.fa-hand-pointer::before { content: '\f25a'; }
 .fa-hourglass-end::before { content: '\f253'; }
 .fa-hourglass-half::before { content: '\f252'; }
 .fa-key::before { content: '\f084'; }
@@ -54,7 +52,6 @@
 .fa-location-dot::before { content: '\f3c5'; }
 .fa-lock::before { content: '\f023'; }
 .fa-magnifying-glass::before { content: '\f002'; }
-.fa-magnifying-glass-location::before { content: '\f689'; }
 .fa-map-location-dot::before { content: '\f5a0'; }
 .fa-medal::before { content: '\f5a2'; }
 .fa-minus::before { content: '\f068'; }
@@ -71,7 +68,6 @@
 .fa-rotate-left::before { content: '\f2ea'; }
 .fa-rotate-right::before { content: '\f2f9'; }
 .fa-route::before { content: '\f4d7'; }
-.fa-sack-dollar::before { content: '\f81d'; }
 .fa-seedling::before { content: '\f4d8'; }
 .fa-share-nodes::before { content: '\f1e0'; }
 .fa-shield-halved::before { content: '\f3ed'; }
@@ -81,6 +77,5 @@
 .fa-triangle-exclamation::before { content: '\f071'; }
 .fa-trophy::before { content: '\f091'; }
 .fa-user::before { content: '\f007'; }
-.fa-user-plus::before { content: '\f234'; }
 .fa-wheelchair::before { content: '\f193'; }
 .fa-xmark::before { content: '\f00d'; }

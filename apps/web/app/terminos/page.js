@@ -1,109 +1,127 @@
 import Link from 'next/link';
+import Documento, { Correo, Responsable } from '../../src/components/legal/Documento';
+import { COMISION_ANFITRION, diasDeAnticipacion } from '../../src/lib/planes';
+import { DIAS_MAXIMOS, MAX_SIN_CONFIRMAR, MINUTOS_DE_GRACIA, MINUTOS_PARA_PAGAR, POLITICA_CANCELACION } from '../../src/lib/reservas';
+import { NOMBRE, PAGO_AL_ANFITRION } from '../../src/lib/sitio';
 
 export const metadata = {
-  title: 'Términos y Condiciones',
-  description: 'Condiciones de uso de Parkings Together, la plataforma chilena de estacionamientos compartidos.',
+  title: 'Términos de uso',
+  description: `Las reglas para reservar y arrendar estacionamientos en ${NOMBRE}: pagos, cancelaciones, comisiones y responsabilidades.`,
   alternates: { canonical: '/terminos' },
 };
 
-export default function TerminosPage() {
-  return (
-    <div className="legal-wrap">
-      <span className="legal-kicker">Legal</span>
-      <h1>Términos y Condiciones</h1>
-      <p className="legal-updated">Última actualización: diciembre de 2026</p>
+const COMISIONES = `${COMISION_ANFITRION.free} %, ${COMISION_ANFITRION.plus} % o ${COMISION_ANFITRION.premium} %`;
 
-      <div className="legal-note">
-        Este documento es una plantilla de referencia. Antes de publicarlo en producción,
-        conviene que lo revise un abogado para ajustarlo a tu operación real.
-      </div>
+const EN_CORTO = [
+  'Conectamos a quien busca estacionamiento con quien tiene uno. El estacionamiento es del anfitrión, no nuestro.',
+  'El conductor paga el precio publicado, sin cargos extra.',
+  POLITICA_CANCELACION,
+  `Al anfitrión le descontamos el ${COMISIONES} de cada pago con tarjeta, según su plan.`,
+  'Nada de esto limita tus derechos como consumidor.',
+];
 
-      <p>
-        Al usar <strong>Parkings Together</strong> aceptas estos Términos y Condiciones. Si no estás de acuerdo,
-        por favor no utilices la plataforma.
-      </p>
+const SECCIONES = [
+  [
+    'plataforma',
+    'Qué hacemos nosotros',
+    <div key="p">
+      <Responsable />
+      <p>Mostramos los estacionamientos, registramos las reservas, cobramos los pagos con tarjeta y hacemos las devoluciones. No somos dueños de los estacionamientos ni cuidamos los vehículos: eso le corresponde a cada anfitrión.</p>
+    </div>,
+  ],
+  [
+    'cuenta',
+    'Tu cuenta',
+    <ul key="c">
+      <li>Tienes que ser mayor de 18 años y usar tu nombre real.</li>
+      <li>La misma cuenta sirve para reservar y para publicar.</li>
+      <li>Lo que se haga con tu cuenta es tu responsabilidad. Si crees que alguien entró, cambia la contraseña y avísanos.</li>
+      <li>Puedes cerrarla cuando no tengas reservas vigentes, desde <Link href="/profile?tab=cuenta">Mi perfil</Link>.</li>
+    </ul>,
+  ],
+  [
+    'reservar',
+    'Si reservas',
+    <ul key="r">
+      <li>La reserva queda confirmada cuando pagas con tarjeta, o cuando el anfitrión acepta que le pagues en efectivo.</li>
+      <li>Si no eliges cómo pagar en {MINUTOS_PARA_PAGAR} minutos, la plaza se libera.</li>
+      <li>Reservas con hasta {diasDeAnticipacion('free')} días de anticipación, o {diasDeAnticipacion('pro')} con el plan Conductor Pro, y por un máximo de {DIAS_MAXIMOS} días. Puedes tener {MAX_SIN_CONFIRMAR} reservas por confirmar a la vez.</li>
+      <li>Usa la plaza que reservaste, sal a la hora y respeta las normas del lugar. Si te vas a atrasar, avísale al anfitrión: otra persona puede venir después.</li>
+      <li>Respondes por tu vehículo y por los daños que causes.</li>
+    </ul>,
+  ],
+  [
+    'publicar',
+    'Si publicas',
+    <ul key="a">
+      <li>El estacionamiento tiene que ser tuyo, o debes tener permiso para arrendarlo. Si está en un edificio o condominio, revisa antes su reglamento.</li>
+      <li>Las fotos, el precio, el tamaño y la ubicación tienen que ser reales.</li>
+      <li>Una reserva confirmada es un compromiso: ten la plaza libre a la hora acordada. Si cancelas, el conductor recupera todo.</li>
+      <li>Lo que ganas puede pagar impuestos, y declararlo te corresponde a ti.</li>
+    </ul>,
+  ],
+  [
+    'pagos',
+    'Precios y pagos',
+    <div key="g">
+      <p>Cada anfitrión pone su precio. El conductor ve el total antes de confirmar y paga con tarjeta, en la página de Transbank, o en efectivo al llegar. Si reservas una fracción de hora, pagas solo esa fracción.</p>
+      <p>Del pago con tarjeta descontamos la comisión del plan del anfitrión: {COMISIONES}. Del efectivo no descontamos nada. {PAGO_AL_ANFITRION}</p>
+      {process.env.NEXT_PUBLIC_WEBPAY_PRUEBA && <p>Hoy los pagos con tarjeta funcionan en modo de prueba: no se cobra ni se transfiere dinero real.</p>}
+      <p>Si te piden pagar por fuera del sitio, no lo hagas: no podríamos devolverte el dinero.</p>
+    </div>,
+  ],
+  [
+    'cancelaciones',
+    'Cancelaciones y devoluciones',
+    <div key="d">
+      <p>{POLITICA_CANCELACION} Después de esos {MINUTOS_DE_GRACIA} minutos puedes cancelar, pero no se devuelve el pago.</p>
+      <p>La devolución se hace a la misma tarjeta, y tu banco define cuántos días tarda en aparecer. Si ibas a pagar en efectivo no hay nada que devolver.</p>
+      <p>Si llegas y no puedes estacionar por un problema del lugar, avísale al anfitrión por el chat y escríbenos a <Correo />.</p>
+    </div>,
+  ],
+  [
+    'resenas',
+    'Reseñas y mensajes',
+    <div key="s">
+      <p>Opina solo quien terminó una reserva en ese lugar, una vez por reserva. Cuenta lo que pasó de verdad y sin insultos.</p>
+      <p>No borramos una reseña porque sea mala. Retiramos las falsas, las ofensivas y las que muestran datos de otras personas. Lo mismo vale para las fotos y los mensajes.</p>
+    </div>,
+  ],
+  [
+    'prohibido',
+    'Lo que no se puede hacer',
+    <ul key="n">
+      <li>Publicar lugares que no existen o que no puedes arrendar.</li>
+      <li>Hacerse pasar por otra persona o por {NOMBRE}.</li>
+      <li>Guardar en el estacionamiento algo distinto de tu vehículo, o usarlo para algo ilegal.</li>
+      <li>Usar los datos de otra persona para algo que no sea la reserva.</li>
+      <li>Atacar el sitio o copiar su contenido de forma automática.</li>
+    </ul>,
+  ],
+  [
+    'responsabilidad',
+    'Quién responde por qué',
+    <div key="q">
+      <p>El anfitrión responde por el estado, la seguridad y la disponibilidad de su estacionamiento. El conductor, por su vehículo y por cómo usa el lugar. Nosotros, por registrar bien la reserva, cobrar lo que se mostró y devolver lo que corresponde.</p>
+      <p>No ofrecemos un seguro. Antes de dejar o recibir un vehículo, revisa qué cubre el tuyo.</p>
+      <p>Nada en esta página reduce los derechos que te da la Ley 19.496 de protección al consumidor, incluidos los que se refieren a los estacionamientos.</p>
+    </div>,
+  ],
+  [
+    'suspension',
+    'Suspensión de cuentas',
+    <p key="u">Podemos suspender una cuenta que incumpla estas reglas o ponga en riesgo a otros. Te diremos el motivo, y puedes pedirnos que lo revisemos.</p>,
+  ],
+  [
+    'cambios',
+    'Cambios, ley y reclamos',
+    <div key="l">
+      <p>Si estas reglas cambian, publicaremos aquí la versión nueva con su fecha. Una reserva se rige por las que estaban vigentes cuando la hiciste.</p>
+      <p>Se aplica la ley chilena. Si tienes un problema, escríbenos primero a <Correo />. También puedes reclamar en el Sernac o en el juzgado de policía local de tu comuna.</p>
+    </div>,
+  ],
+];
 
-      <h2>1. Qué es Parkings Together</h2>
-      <p>
-        Parkings Together es un <strong>intermediario</strong> que conecta a conductores que buscan estacionamiento con
-        propietarios que ofrecen su plaza. No somos dueños de los estacionamientos publicados ni prestamos directamente
-        el servicio de aparcamiento: facilitamos el contacto, la reserva y el pago entre las partes.
-      </p>
-
-      <h2>2. Tu cuenta</h2>
-      <ul>
-        <li>Debes entregar información veraz y mantenerla actualizada.</li>
-        <li>Eres responsable de la seguridad de tu cuenta y de la actividad que ocurra en ella.</li>
-        <li>Debes ser mayor de 18 años.</li>
-      </ul>
-
-      <h2>3. Si publicas una plaza (arrendador)</h2>
-      <ul>
-        <li>Declaras que tienes derecho a arrendar el espacio que publicas.</li>
-        <li>La información (ubicación, precio, horarios, disponibilidad) debe ser real y estar al día.</li>
-        <li>Debes respetar las reservas confirmadas y mantener la plaza disponible en el horario reservado.</li>
-      </ul>
-
-      <h2>4. Si reservas una plaza (conductor)</h2>
-      <ul>
-        <li>Debes usar la plaza solo durante el horario reservado y conforme a las condiciones publicadas.</li>
-        <li>Eres responsable de tu vehículo y de respetar las normas del lugar.</li>
-      </ul>
-
-      <h2>5. Pagos</h2>
-      <p>
-        Los pagos se procesan mediante Webpay (Transbank). El precio de cada plaza lo fija el propietario y se muestra
-        antes de confirmar. Cualquier comisión de la plataforma, si aplica, se informará de forma clara.
-      </p>
-
-      <h2>6. Cancelaciones y reembolsos</h2>
-      <p>
-        Las condiciones de cancelación y reembolso se indican al momento de reservar. Te recomendamos revisarlas antes
-        de confirmar.
-      </p>
-
-      <h2>7. Conducta prohibida</h2>
-      <ul>
-        <li>Publicar información falsa o plazas sobre las que no tienes derechos.</li>
-        <li>Usar la plataforma para fines ilícitos o fraudulentos.</li>
-        <li>Intentar vulnerar la seguridad del sitio o afectar su funcionamiento.</li>
-      </ul>
-
-      <h2>8. Responsabilidad</h2>
-      <p>
-        Al actuar como intermediario, Parkings Together no garantiza la conducta de los usuarios ni el estado de los
-        estacionamientos. En la medida que la ley lo permita, no nos responsabilizamos por daños derivados del uso de
-        una plaza, de conflictos entre usuarios o de interrupciones del servicio.
-      </p>
-
-      <h2>9. Reseñas y contenido</h2>
-      <p>
-        Eres responsable del contenido que publicas (reseñas, fotos, textos). Debe ser veraz y respetuoso. Podemos
-        retirar contenido que infrinja estos términos o la ley.
-      </p>
-
-      <h2>10. Suspensión</h2>
-      <p>
-        Podemos suspender o cerrar cuentas que incumplan estos términos o que pongan en riesgo a la comunidad.
-      </p>
-
-      <h2>11. Cambios</h2>
-      <p>
-        Podemos actualizar estos términos. La versión vigente estará siempre en esta página con su fecha de actualización.
-      </p>
-
-      <h2>12. Ley aplicable</h2>
-      <p>
-        Estos términos se rigen por las leyes de la República de Chile. Cualquier controversia se someterá a los
-        tribunales competentes de Chile.
-      </p>
-
-      <h2>13. Contacto</h2>
-      <p>
-        Dudas sobre estos términos: <a href="mailto:contacto@parkingstogether.cl">contacto@parkingstogether.cl</a>.
-      </p>
-
-      <Link href="/" className="legal-back"><i className="fa-solid fa-arrow-left"></i> Volver al inicio</Link>
-    </div>
-  );
+export default function Terminos() {
+  return <Documento titulo="Términos de uso" bajada="Las reglas para reservar y para arrendar tu estacionamiento. Al crear una cuenta las aceptas." enCorto={EN_CORTO} secciones={SECCIONES} />;
 }

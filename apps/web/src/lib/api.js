@@ -107,6 +107,8 @@ export const api = {
     direccionDe: (lat, lng) => pedir(`${GEOCODIFICAR}${consulta({ lat, lng })}`, { ...PUBLICA, limite: ESCRITURA_MS }),
     porId: (id) => pedir(`${MAPAS}${consulta({ id })}`, PUBLICA),
     resenas: (estacionamiento_id) => pedir(`/api/resenas${consulta({ estacionamiento_id })}`, PUBLICA),
+    /** Las más recientes de todo el sitio, para la portada. */
+    ultimasResenas: () => pedir('/api/resenas', PUBLICA),
     crearEstacionamiento: (datos) => pedir(MAPAS, { method: 'POST', body: datos }),
     eliminarEstacionamientos: (ids) => pedir(MAPAS, { method: 'DELETE', body: { ids } }),
     actualizarOcupacion: (id, occupied_spots) => pedir(MAPAS, { method: 'PATCH', body: { id, occupied_spots } }),
