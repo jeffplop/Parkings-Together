@@ -1,320 +1,271 @@
 // Archivo: apps/web/app/api/mapas/search/route.js
 //
-// Route Handler de MISMO ORIGEN para estacionamientos.
-// Sustituye la dependencia en runtime del microservicio externo `ms-mapas`.
-// Al correr dentro de apps/web (lado servidor en Vercel), no requiere CORS ni
-// que exista localhost:3002 en producción: este fue el origen del bug de
-// "estacionamientos no se muestran en Vercel".
+// Estacionamientos: búsqueda pública (GET) y gestión por parte de su anfitrión
+// (POST, PATCH, DELETE).
 //
-// - Lecturas (GET): cliente anónimo. La política RLS `estacionamientos_select_all
-//   USING (true)` permite lectura pública.
-// - Escrituras (POST/PATCH/DELETE): cliente con el JWT del usuario reenviado en
-//   la cabecera Authorization, de modo que RLS evalúa auth.uid() = usuario real.
+// Qué se publica de cada uno lo decide src/lib/lugaresPublicos.js.
+// Una persona no puede escribir esta tabla por su cuenta (sql/017): lo hace el servidor, y
+// cada escritura se limita a las filas de quien tiene la sesión.
 
 import { NextResponse } from 'next/server';
-import { supabase, getSupabaseWithToken } from '@parkings/supabase-db';
+import { supabase } from '@parkings/supabase-db';
+import { regionDe } from '../../../../src/lib/comunas-chile';
+import { leerEstacionamiento } from '../../../../src/lib/estacionamientos';
+import { nombreCorto } from '../../../../src/lib/formato';
+import { publico } from '../../../../src/lib/lugares';
+import { buscarCerca, leerLugar, prepararLugares } from '../../../../src/lib/lugaresPublicos';
+import { maximoPublicados } from '../../../../src/lib/planes';
+import { serverError, logSecurityEvent } from '../../../../src/lib/security';
+import { clienteConfiable, getSesion } from '../../../../src/lib/sesion';
 
-// Forzamos runtime Node (no Edge) para máxima compatibilidad con supabase-js.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function getToken(request) {
-  const header = request.headers.get('authorization') || '';
-  return header.startsWith('Bearer ') ? header.slice(7) : null;
+const RADIO_MAXIMO_KM = 100;
+/** La lista cambia poco: la CDN la guarda 20 s y la renueva sin hacer esperar a nadie. */
+const CACHE_PUBLICA = 'public, max-age=0, s-maxage=20, stale-while-revalidate=300';
+
+const fallo = (status, error, extra) => NextResponse.json({ success: false, error, ...extra }, { status });
+const exito = (data, cache) => NextResponse.json({ success: true, data }, { headers: { 'Cache-Control': cache } });
+
+/**
+ * Corrección DEF-01: si la base no responde (el plan gratuito de Supabase la duerme), la
+ * búsqueda contesta 200 con una lista vacía y la marca `degraded`, y la pantalla ofrece
+ * reintentar. El error real queda en el registro del servidor.
+ */
+function lecturaDegradada(err) {
+  console.error('[api:mapas/search] lectura degradada:', err?.message || err);
+  return NextResponse.json({ success: true, degraded: true, data: [] }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-// Distancia Haversine en km (filtro geográfico en memoria mientras no haya RPC PostGIS).
-function distanciaKm(lat1, lng1, lat2, lng2) {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+/** Número de la URL, o null si no viene o no es un número. */
+function numero(params, nombre) {
+  const valor = params.get(nombre);
+  const n = Number(valor);
+  return valor === null || valor.trim() === '' || !Number.isFinite(n) ? null : n;
+}
+
+async function porId(request, id) {
+  try {
+    const lugar = await leerLugar(id);
+    if (!lugar) return fallo(404, 'Estacionamiento no encontrado.', { data: null });
+    if (lugar.activo === false) return fallo(404, 'Este estacionamiento ya no está publicado.', { data: null });
+    return exito(lugar, CACHE_PUBLICA);
+  } catch (error) {
+    return serverError(request, error, { data: null });
+  }
+}
+
+/** Todos los de un anfitrión. Los desactivados y la ubicación exacta, solo si es quien pregunta. */
+async function deAnfitrion(request, userId) {
+  const sesion = await getSesion(request);
+  const esSuyo = sesion?.user.id === userId;
+  let consulta = clienteConfiable(sesion?.db ?? supabase).from('estacionamientos').select('*').eq('user_id', userId);
+  if (!esSuyo) consulta = consulta.eq('activo', true);
+  const { data, error } = await consulta;
+  if (error) return lecturaDegradada(error);
+  return exito(esSuyo ? data : data.map(publico), 'private, no-store');
 }
 
 export async function GET(request) {
   try {
-    const { searchParams } = new URL(request.url);
+    const params = new URL(request.url).searchParams;
+    if (params.get('id')) return await porId(request, params.get('id'));
+    if (params.get('userId')) return await deAnfitrion(request, params.get('userId'));
 
-    // Detalle de un estacionamiento puntual por id (para la página de perfil).
-    const id = searchParams.get('id');
-    if (id) {
-      const { data, error } = await supabase.from('estacionamientos').select('*').eq('id', id).single();
-      if (error) return NextResponse.json({ success: false, error: error.message, data: null }, { status: 404 });
-      return NextResponse.json({ success: true, data }, { status: 200 });
-    }
+    const [lat, lng, radio] = [numero(params, 'lat'), numero(params, 'lng'), numero(params, 'radius')];
+    const cerca = lat !== null && lng !== null && radio > 0;
+    const km = Math.min(radio, RADIO_MAXIMO_KM);
+    const texto = params.get('q')?.trim() || null;
+    const comuna = params.get('comuna') || null;
+    const region = params.get('region') || null;
+    const [precioMin, precioMax] = [numero(params, 'precioMin'), numero(params, 'precioMax')];
+    const soloPmr = params.get('pmr') === 'true';
 
-    const userId = searchParams.get('userId');
-    const lat = parseFloat(searchParams.get('lat'));
-    const lng = parseFloat(searchParams.get('lng'));
-    const radius = parseFloat(searchParams.get('radius'));
-
-    const q = searchParams.get('q') || null;
-    const comuna = searchParams.get('comuna') || null;
-    const pmr = searchParams.get('pmr');
-    const disponible = searchParams.get('disponible');
-    const precioMin = parseFloat(searchParams.get('precioMin'));
-    const precioMax = parseFloat(searchParams.get('precioMax'));
-
-    const hasGeo = !Number.isNaN(lat) && !Number.isNaN(lng) && !Number.isNaN(radius) && radius > 0 && radius < 9999;
-
-    if (hasGeo && !userId) {
-      // Use PostGIS spatial RPC — O(log n) via GIST index
-      const { data, error } = await supabase.rpc('buscar_estacionamientos_radio', {
-        p_lat: lat,
-        p_lng: lng,
-        p_radio_km: radius,
-        p_q: q,
-        p_comuna: comuna,
-        p_pmr: pmr === 'true' ? true : null,
-        p_precio_max: !Number.isNaN(precioMax) ? Math.round(precioMax) : null,
-        p_disponible: disponible === 'true' ? true : null,
+    let lista;
+    if (cerca) {
+      const { filas, error } = await buscarCerca(lat, lng, km, {
+        texto,
+        comuna,
+        pmr: soloPmr || null,
+        precioMax: precioMax === null ? null : Math.round(precioMax),
       });
-
-      if (error) {
-        return NextResponse.json({ success: false, error: error.message, data: [] }, { status: 500 });
-      }
-      // precioMin not supported in RPC — filter in-memory
-      const filtered = !Number.isNaN(precioMin)
-        ? (data || []).filter(p => p.precio_hora == null || p.precio_hora >= precioMin)
-        : (data || []);
-      return NextResponse.json({ success: true, data: filtered }, {
-        status: 200,
-        headers: { 'Cache-Control': 'public, max-age=20, stale-while-revalidate=60' },
-      });
+      if (error) return lecturaDegradada(error);
+      lista = precioMin === null ? filas : filas.filter((p) => p.precio_hora === null || p.precio_hora >= precioMin);
+    } else {
+      let consulta = clienteConfiable(supabase).from('estacionamientos').select('*').eq('activo', true);
+      if (texto) consulta = consulta.ilike('nombre', `%${texto.replace(/[\\%_]/g, '\\$&')}%`);
+      if (comuna) consulta = consulta.ilike('comuna', comuna);
+      if (soloPmr) consulta = consulta.eq('es_pmr', true);
+      if (precioMin !== null) consulta = consulta.gte('precio_hora', precioMin);
+      if (precioMax !== null) consulta = consulta.lte('precio_hora', precioMax);
+      const { data, error } = await consulta;
+      if (error) return lecturaDegradada(error);
+      lista = data ?? [];
     }
+    if (region) lista = lista.filter((p) => regionDe(p)?.id === region);
+    lista = await prepararLugares(lista);
+    if (params.get('disponible') === 'true') lista = lista.filter((p) => p.libres !== 0);
 
-    // Fallback: non-spatial query (userId filter, or no geo params = fetch all)
-    let query = supabase.from('estacionamientos').select('*');
-    if (userId) query = query.eq('user_id', userId);
-    else        query = query.eq('activo', true); // hide inactive spots from public search
-    if (q) {
-      const escaped = q.replace(/%/g, '\\%').replace(/_/g, '\\_');
-      query = query.ilike('nombre', `%${escaped}%`);
-    }
-    if (comuna) query = query.ilike('comuna', comuna);
-    if (pmr === 'true') query = query.eq('es_pmr', true);
-    if (!Number.isNaN(precioMin)) query = query.gte('precio_hora', precioMin);
-    if (!Number.isNaN(precioMax)) query = query.lte('precio_hora', precioMax);
-
-    const { data, error } = await query;
-    if (error) {
-      return NextResponse.json({ success: false, error: error.message, data: [] }, { status: 500 });
-    }
-
-    let result = data || [];
-
-    if (disponible === 'true') {
-      result = result.filter(
-        (p) => p.total_spots == null || Number(p.occupied_spots ?? 0) < Number(p.total_spots)
-      );
-    }
-
-    // In-memory geo filter only for fallback path (e.g. userId + geo)
-    if (hasGeo) {
-      result = result.filter(
-        (p) => distanciaKm(lat, lng, Number(p.lat), Number(p.lng)) <= radius
-      );
-    }
-
-    return NextResponse.json({ success: true, data: result }, { status: 200 });
+    return exito(lista, CACHE_PUBLICA);
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message, data: [] }, { status: 500 });
+    return lecturaDegradada(err);
   }
+}
+
+const CARPETA_FOTOS = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/parking-photos/`;
+
+/** Sesión de quien publica o edita, o la respuesta 401. */
+async function exigirSesion(request) {
+  const sesion = await getSesion(request);
+  if (!sesion) logSecurityEvent(request, 'unauthenticated', { bucket: 'mapas' });
+  return sesion;
+}
+
+/** Respuesta de una escritura. Si el estacionamiento es de otra persona, no hay fila. */
+function respuesta(request, { data, error }, extra) {
+  if (error?.code === '23514') return fallo(400, 'Hay más plazas ocupadas que plazas en total.');
+  if (error) return serverError(request, error);
+  if (!data) return fallo(404, 'Estacionamiento no encontrado, o no es tuyo.');
+  return NextResponse.json({ success: true, data, ...extra }, { status: 200 });
+}
+
+/**
+ * Aviso si el plan de la persona no permite publicar otro estacionamiento; null si puede.
+ * Solo se revisa al publicar o reactivar: bajar de plan no oculta los que ya estaban.
+ */
+async function sobreElLimite(db, usuarioId, plan) {
+  const maximo = maximoPublicados(plan);
+  if (maximo === Infinity) return null;
+  const { data, error } = await db.from('estacionamientos').select('id').eq('user_id', usuarioId).eq('activo', true);
+  if (error) throw error;
+  return data.length < maximo ? null : fallo(403, `Tu plan permite ${maximo} estacionamientos publicados a la vez. Desactiva uno o cambia de plan.`);
 }
 
 export async function POST(request) {
   try {
-    const token = getToken(request);
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
-    }
+    const sesion = await exigirSesion(request);
+    if (!sesion) return fallo(401, 'No autenticado.');
+    const { db, user } = sesion;
 
-    const body = await request.json();
+    const body = (await request.json().catch(() => null)) ?? {};
     if (!body.nombre || body.lat === undefined || body.lng === undefined) {
-      return NextResponse.json(
-        { success: false, error: 'Faltan campos obligatorios: nombre, lat, lng.' },
-        { status: 400 }
-      );
+      return fallo(400, 'Faltan campos obligatorios: nombre, lat, lng.');
     }
+    const { datos, error: invalido } = leerEstacionamiento(body, { carpetaFotos: CARPETA_FOTOS });
+    if (invalido) return fallo(400, invalido);
 
-    const latVal = parseFloat(body.lat);
-    const lngVal = parseFloat(body.lng);
-    if (!Number.isFinite(latVal) || !Number.isFinite(lngVal)) {
-      return NextResponse.json({ success: false, error: 'lat/lng inválidos.' }, { status: 400 });
-    }
+    const { data: perfil } = await db.from('perfiles').select('nombre, plan, rol').eq('id', user.id).maybeSingle();
+    const limite = await sobreElLimite(db, user.id, perfil?.plan);
+    if (limite) return limite;
 
-    const db = getSupabaseWithToken(token);
-    const { data: { user } } = await db.auth.getUser();
-    if (!user) return NextResponse.json({ success: false, error: 'Sesión inválida.' }, { status: 401 });
-
-    const parkingData = {
-      nombre: body.nombre,
-      arrendador: body.arrendador,
-      lat: latVal,
-      lng: lngVal,
-      coordenadas: `SRID=4326;POINT(${lngVal} ${latVal})`,
-      total_spots: parseInt(body.totalSpots) || 1,
-      occupied_spots: 0,
-      // Nuevas plazas parten SIN reseñas/rating (evita "social proof" falso).
-      // El rating real se calcula a partir de las calificaciones de reservas.
-      rating: 0,
-      reviews_count: 0,
-      es_pmr: body.esPmr || false,
-      user_id: user.id,
-      precio_hora: body.precioHora ? Math.round(parseFloat(body.precioHora)) : 1500,
-      price_per_minute: body.pricePerMinute ? parseFloat(body.pricePerMinute) : null,
-      price_per_day: body.pricePerDay ? Math.round(parseFloat(body.pricePerDay)) : null,
-      allowed_vehicle_types: Array.isArray(body.allowedVehicleTypes) && body.allowedVehicleTypes.length > 0
-        ? body.allowedVehicleTypes
-        : ['car'],
-      comuna: body.comuna || null,
-      descripcion: body.descripcion || null,
-      direccion: body.direccion || null,
-    };
-
-    const { data, error } = await db
+    const { data, error } = await clienteConfiable(db)
       .from('estacionamientos')
-      .insert([parkingData])
-      .select()
+      .insert({
+        total_spots: 1,
+        precio_hora: 1500,
+        allowed_vehicle_types: ['car'],
+        ...datos,
+        arrendador: nombreCorto(perfil?.nombre || 'Anfitrión'),
+        occupied_spots: 0,
+        // Las plazas nuevas parten sin reseñas: el rating sale solo de las reservas.
+        rating: 0,
+        reviews_count: 0,
+        user_id: user.id,
+      })
+      .select('*')
       .single();
-
-    if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 403 });
-    }
+    if (error) return serverError(request, error);
+    // Quien publica pasa a ser anfitrión: su panel y sus planes son los de anfitrión.
+    if (perfil && perfil.rol !== 'arrendador') await db.from('perfiles').update({ rol: 'arrendador' }).eq('id', user.id);
     return NextResponse.json({ success: true, data }, { status: 201 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return serverError(request, err);
   }
 }
 
 export async function PATCH(request) {
   try {
-    const token = getToken(request);
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
-    }
+    const sesion = await exigirSesion(request);
+    if (!sesion) return fallo(401, 'No autenticado.');
+    const { db, user } = sesion;
 
-    const body = await request.json();
-    if (!body.id) {
-      return NextResponse.json({ success: false, error: 'Se requiere id.' }, { status: 400 });
-    }
+    const body = (await request.json().catch(() => null)) ?? {};
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) return fallo(400, 'Se requiere id.');
 
-    const db = getSupabaseWithToken(token);
+    const guardar = (cambios) =>
+      clienteConfiable(db).from('estacionamientos').update(cambios).eq('id', id).eq('user_id', user.id).select('*').maybeSingle();
 
-    // ── toggleActivo: flip the activo boolean ──
     if (body.action === 'toggleActivo') {
-      const { data: current, error: fetchErr } = await db
-        .from('estacionamientos')
-        .select('activo')
-        .eq('id', body.id)
-        .single();
-
-      if (fetchErr) return NextResponse.json({ success: false, error: fetchErr.message }, { status: 404 });
-
-      const newActivo = !(current.activo ?? true);
-      const { data, error } = await db
-        .from('estacionamientos')
-        .update({ activo: newActivo })
-        .eq('id', body.id)
-        .select()
-        .single();
-
-      if (error) return NextResponse.json({ success: false, error: error.message }, { status: 403 });
-      return NextResponse.json({ success: true, data, activo: newActivo }, { status: 200 });
+      const { data: actual } = await db.from('estacionamientos').select('activo').eq('id', id).maybeSingle();
+      const activo = !(actual?.activo ?? true);
+      if (activo) {
+        const { data: perfil } = await db.from('perfiles').select('plan').eq('id', user.id).maybeSingle();
+        const limite = await sobreElLimite(db, user.id, perfil?.plan);
+        if (limite) return limite;
+      }
+      return respuesta(request, await guardar({ activo }), { activo });
     }
 
-    // ── updateFull: update all editable fields ──
     if (body.action === 'updateFull') {
-      const updates = {};
-      if (body.nombre      !== undefined) updates.nombre       = body.nombre;
-      if (body.totalSpots  !== undefined) updates.total_spots  = parseInt(body.totalSpots);
-      if (body.esPmr       !== undefined) updates.es_pmr       = body.esPmr;
-      if (body.precioHora  !== undefined) updates.precio_hora  = body.precioHora ? Math.round(parseFloat(body.precioHora)) : null;
-      if (body.pricePerMinute !== undefined) updates.price_per_minute = body.pricePerMinute ? parseFloat(body.pricePerMinute) : null;
-      if (body.pricePerDay !== undefined) updates.price_per_day = body.pricePerDay ? Math.round(parseFloat(body.pricePerDay)) : null;
-      if (Array.isArray(body.allowedVehicleTypes)) updates.allowed_vehicle_types = body.allowedVehicleTypes;
-      if (Array.isArray(body.photos)) updates.photos = body.photos;
-      if ('descripcion' in body) updates.descripcion = body.descripcion || null;
-      if ('direccion'   in body) updates.direccion   = body.direccion   || null;
-
-      const { data, error } = await db
-        .from('estacionamientos')
-        .update(updates)
-        .eq('id', body.id)
-        .select()
-        .single();
-
-      if (error) return NextResponse.json({ success: false, error: error.message }, { status: 403 });
-      return NextResponse.json({ success: true, data }, { status: 200 });
+      const { datos, error } = leerEstacionamiento(body, { carpetaFotos: CARPETA_FOTOS });
+      if (error) return fallo(400, error);
+      return respuesta(request, await guardar(datos));
     }
 
-    // ── Default: update occupied_spots only ──
-    const spots = parseInt(body.occupied_spots);
-    if (!Number.isFinite(spots) || spots < 0) {
-      return NextResponse.json({ success: false, error: 'Se requiere occupied_spots (>= 0).' }, { status: 400 });
+    const ocupadas = Number(body.occupied_spots);
+    if (body.occupied_spots == null || !Number.isInteger(ocupadas) || ocupadas < 0) {
+      return fallo(400, 'Se requiere occupied_spots (>= 0).');
     }
-
-    const { data, error } = await db
-      .from('estacionamientos')
-      .update({ occupied_spots: spots })
-      .eq('id', body.id)
-      .select()
-      .single();
-
-    if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 403 });
-    }
-    return NextResponse.json({ success: true, data }, { status: 200 });
+    return respuesta(request, await guardar({ occupied_spots: ocupadas }));
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return serverError(request, err);
   }
 }
 
+/** Las fotos de un lugar que ya no existe no pueden seguir públicas. Si falla, queda registrado. */
+async function borrarFotosDe(bd, usuarioId, lugares) {
+  const suyas = lugares.flatMap((p) => p.photos ?? []).filter((f) => f.startsWith(`${CARPETA_FOTOS}${usuarioId}/`));
+  if (suyas.length === 0) return;
+  const { error } = await bd.storage.from('parking-photos').remove(suyas.map((f) => f.slice(CARPETA_FOTOS.length)));
+  if (error) console.error('[mapas] fotos sin borrar:', error.message);
+}
+
+/**
+ * Elimina estacionamientos propios. Los que tienen reservas, aunque sean antiguas, solo
+ * se desactivan: borrarlos dejaría a los conductores sin su historial ni sus comprobantes.
+ */
 export async function DELETE(request) {
   try {
-    const token = getToken(request);
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
-    }
+    const sesion = await exigirSesion(request);
+    if (!sesion) return fallo(401, 'No autenticado.');
+    const { db, user } = sesion;
 
-    const body = await request.json();
-    if (!Array.isArray(body.ids) || body.ids.length === 0) {
-      return NextResponse.json({ success: false, error: 'Se requiere un array de IDs.' }, { status: 400 });
-    }
+    const body = (await request.json().catch(() => null)) ?? {};
+    const pedidos = Array.isArray(body.ids) ? body.ids.map(Number).filter((id) => Number.isInteger(id) && id > 0) : [];
+    if (pedidos.length === 0 || pedidos.length > 100) return fallo(400, 'Se requiere un array de IDs.');
 
-    const db = getSupabaseWithToken(token);
+    const { data: propios, error } = await db.from('estacionamientos').select('id, photos').eq('user_id', user.id).in('id', pedidos);
+    if (error) return serverError(request, error);
+    const ids = propios.map((p) => p.id);
+    if (ids.length === 0) return fallo(404, 'Estacionamiento no encontrado, o no es tuyo.');
 
-    // For each ID: check if there are active reservations.
-    // If yes → soft-delete (activo = false). If no → hard delete.
-    const hardDelete = [];
-    const softDelete = [];
+    const { data: reservas, error: errorReservas } = await db.from('reservas').select('estacionamiento_id').in('estacionamiento_id', ids);
+    if (errorReservas) return serverError(request, errorReservas);
+    const conReservas = new Set(reservas.map((r) => r.estacionamiento_id));
+    const softDelete = ids.filter((id) => conReservas.has(id));
+    const hardDelete = ids.filter((id) => !conReservas.has(id));
 
-    for (const id of body.ids) {
-      const { count } = await db
-        .from('reservas')
-        .select('id', { count: 'exact', head: true })
-        .eq('estacionamiento_id', id)
-        .in('estado', ['pendiente', 'confirmada', 'activa']);
-
-      if ((count ?? 0) > 0) softDelete.push(id);
-      else           hardDelete.push(id);
-    }
-
+    const bd = clienteConfiable(db);
     if (softDelete.length > 0) {
-      const { error } = await db
-        .from('estacionamientos')
-        .update({ activo: false })
-        .in('id', softDelete);
-      if (error) return NextResponse.json({ success: false, error: error.message }, { status: 403 });
+      const { error: e } = await bd.from('estacionamientos').update({ activo: false }).in('id', softDelete);
+      if (e) return serverError(request, e);
     }
     if (hardDelete.length > 0) {
-      const { error } = await db.from('estacionamientos').delete().in('id', hardDelete);
-      if (error) return NextResponse.json({ success: false, error: error.message }, { status: 403 });
+      const { error: e } = await bd.from('estacionamientos').delete().in('id', hardDelete);
+      if (e) return serverError(request, e);
+      await borrarFotosDe(bd, user.id, propios.filter((p) => hardDelete.includes(p.id)));
     }
 
     return NextResponse.json({
@@ -325,6 +276,6 @@ export async function DELETE(request) {
       softDeletedIds: softDelete,
     }, { status: 200 });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return serverError(request, err);
   }
 }

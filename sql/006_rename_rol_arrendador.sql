@@ -1,3 +1,5 @@
+-- HISTÓRICO: ya está incluido en 000_esquema_base.sql. No volver a ejecutarlo (ver README.md).
+
 -- 006_rename_rol_arrendador.sql
 -- Renombra el rol 'anfitrion' -> 'arrendador' en todo el sistema.
 -- Idempotente. Ejecutar en: Supabase → SQL Editor.

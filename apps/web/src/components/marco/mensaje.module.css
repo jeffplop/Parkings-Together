@@ -1,0 +1,6 @@
+.mensaje { max-width: 480px; margin: 0 auto; padding: 96px 20px 40px; text-align: center; }
+.mensaje > i { color: var(--azul-claro); font-size: 2.4rem; }
+.mensaje h1 { margin: 20px 0 10px; color: var(--texto); font-size: 1.7rem; }
+.mensaje p { color: var(--texto-3); line-height: 1.65; }
+.acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 26px; }
+.cargando { padding: 96px 20px; color: var(--texto-3); text-align: center; }

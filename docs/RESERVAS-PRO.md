@@ -1,55 +1,82 @@
-# Reservas Profesionales
+# Reservas
 
-Sistema de reserva anticipada por ventana de tiempo, con estados y protección
-contra doble reserva. Convive con la reserva "instantánea" existente sin
-alterarla.
+Una reserva es una plaza, en un horario. Las reglas están en `apps/web/src/lib/reservas.js`; la base
+las repite en [`sql/017`](../sql/017_reglas_en_la_base.sql) para que nadie pueda saltárselas.
 
-## Modelo de datos (migración `sql/007_reservas_pro.sql`)
-Amplía `public.reservas` con:
-- `fecha_inicio`, `fecha_fin` (timestamptz) — ventana reservada.
-- `precio_total` (numeric) — `horas × precio_hora` del estacionamiento.
-- `updated_at` (timestamptz, trigger automático).
-- Estados: `pendiente → confirmada → completada | cancelada` (se conserva
-  `activa` del flujo instantáneo por compatibilidad).
-- Índices por `(estacionamiento_id, fecha_inicio, fecha_fin)` y `conductor_id`.
+## Del inicio al final
 
-### Anti doble-reserva
-Por capacidad: una reserva se acepta si el nº de reservas vigentes
-(`pendiente/confirmada/activa`) que **se solapan** con el rango pedido es
-`< total_spots`. La comprobación se hace dentro de una transacción con
-`SELECT ... FOR UPDATE` sobre la fila del estacionamiento, evitando condiciones
-de carrera entre reservas concurrentes.
+```
+pendiente ──▶ confirmada ──▶ activa ──▶ completada
+    │              │
+    └──────────────┴──▶ cancelada
+```
 
-## RPCs (SECURITY DEFINER, solo `authenticated`)
-- `crear_reserva_pro(estacionamiento_id, fecha_inicio, fecha_fin)` → conductor.
-- `confirmar_reserva(reserva_id)` → solo el arrendador dueño del espacio.
-- `cancelar_reserva_pro(reserva_id)` → conductor dueño o arrendador del espacio.
-- `reprogramar_reserva(reserva_id, fecha_inicio, fecha_fin)` → conductor dueño;
-  re-valida capacidad y vuelve a `pendiente`.
+| Estado | Qué significa | Cómo se llega |
+| --- | --- | --- |
+| `pendiente` | Falta el pago, o que el anfitrión la acepte | Al reservar |
+| `confirmada` | La plaza es de esa persona | La acepta el anfitrión, o se paga con tarjeta. Si el lugar no tiene anfitrión, al reservar |
+| `activa` | El auto está ahí | El anfitrión registra la llegada, desde dos horas antes |
+| `completada` | Terminó | El anfitrión registra la salida, desde que empieza o llegó el auto; o pasó la hora de término |
+| `cancelada` | Se canceló | Cualquiera de los dos, antes de que empiece a usarse |
 
-## API (mismo origen)
-- `POST /api/reservas/reserve` — con `fecha_inicio`+`fecha_fin` crea reserva PRO;
-  sin ellas, reserva instantánea (legacy).
-- `GET  /api/reservas/manage?scope=conductor|arrendador` — lista (RLS acota).
-- `PATCH /api/reservas/manage` — `{ action: confirmar|cancelar|reprogramar, reserva_id, [fecha_inicio, fecha_fin] }`.
+La base no cambia sola el estado cuando pasa la hora. Al consultar la lista, las que ya terminaron se
+cierran; y en pantalla, una pendiente cuya hora pasó aparece como «Vencida».
 
-## Cliente (`apps/web/src/lib/api.js`)
-`api.reservas.crearReserva({ parking_id, user_id, fecha_inicio, fecha_fin })`,
-`.listar(scope)`, `.confirmar(id)`, `.cancelar(id)`, `.reprogramar(id, ini, fin)`.
+## Límites
 
-## Cómo aplicar
-1. Ejecutar en Supabase SQL Editor, en orden: `005` → `006` → `007`.
-2. Desplegar el código (ya en la rama).
+| | |
+| --- | --- |
+| Duración | Hasta 31 días. Se ajusta de a 30 minutos, de a 15 si el lugar cobra por minuto, o por días si solo tiene precio por día |
+| Anticipación | 7 días, o 30 con Conductor Pro |
+| Sin pagar | La plaza se libera a los 20 minutos |
+| Por confirmar a la vez | 5 por persona, para que nadie acapare |
+| Mientras se reserva | La plaza elegida queda apartada 5 minutos |
 
-## Pendiente (UI)
-Falta cablear la UI en `dashboard` (panel del arrendador: confirmar/cancelar) y
-`profile` (conductor: mis reservas, reprogramar/cancelar). El backend y el
-cliente JS ya están listos. Se hará respetando el diseño visual actual.
+Las horas se muestran con el reloj del dispositivo. Si no es el del estacionamiento, porque está en
+Isla de Pascua o porque alguien reserva desde otro país, la pantalla dice también la hora de allá.
 
-## Riesgo conocido — rewrites de next.config
-`apps/web/next.config.js` reescribe `/api/reservas/:path*` hacia un microservicio
-externo **solo si** están definidas `NEXT_PUBLIC_MS_AUTH_URL`,
-`NEXT_PUBLIC_MS_MAPAS_URL` y `NEXT_PUBLIC_MS_RESERVAS_URL` en producción. Hoy no
-lo están (por eso el mismo-origen funciona). Si se definieran, interceptarían
-`/api/reservas/manage` y romperían este flujo. Recomendación: no definir esas
-variables mientras se use el modelo de mismo-origen, o eliminar los rewrites.
+## Precio
+
+Se cobra lo que se usa, en proporción: 90 minutos a $1.500 la hora son $2.250. La fracción de una
+hora nunca cuesta más que la hora completa, ni las horas más que el día. No se redondea hacia arriba:
+para los estacionamientos que cobran por tiempo, la ley chilena lo prohíbe (artículo 15 A de la Ley
+del Consumidor).
+
+El precio se calcula en el servidor. Si el anfitrión cambió la tarifa mientras alguien reservaba, no
+se cobra: se le muestra el total nuevo y decide.
+
+## Cancelar
+
+| Quién cancela | Cuándo | Se devuelve |
+| --- | --- | --- |
+| El conductor | Hasta 15 minutos después de la hora de llegada | Todo |
+| El conductor | Más tarde | Nada |
+| El anfitrión | Siempre | Todo |
+
+Antes de confirmar, la pantalla dice cuánto se devuelve. Lo pagado en efectivo se devuelve en persona.
+
+## Mover
+
+El conductor puede mover una reserva que no ha empezado si la plaza está libre en el horario nuevo.
+Si ya la pagó cambia la hora, pero no la duración ni el precio. Sin pagar, se cobra la tarifa de hoy y
+vuelve a quedar por confirmar.
+
+## Qué ve cada uno
+
+El conductor recibe la dirección exacta y el punto en el mapa **cuando la reserva está confirmada**.
+Antes ve la comuna y un punto a menos de 100 metros. El anfitrión ve el nombre corto de quien reservó
+(«Paula S.») y la patente, si la dejó.
+
+El comprobante lleva un código QR que abre `/verificar`: ahí el anfitrión registra la llegada, la
+salida y el pago en efectivo.
+
+## La API
+
+| Ruta | Qué hace |
+| --- | --- |
+| `GET /api/reservas/plazas` | Plazas de un lugar y cuáles están libres en un horario |
+| `POST /api/mapas/locks` | Aparta una plaza por 5 minutos |
+| `POST /api/reservas/reserve` | Crea la reserva |
+| `GET /api/reservas/manage?scope=conductor\|arrendador` | Las que hice, o las que recibí |
+| `PATCH /api/reservas/manage` | `confirmar`, `llegada`, `cobrado`, `completar`, `cancelar`, `reprogramar`, `calificar` |
+| `GET /api/reservas/verificar?r=` | Lo que muestra el QR, según quién lo lee |

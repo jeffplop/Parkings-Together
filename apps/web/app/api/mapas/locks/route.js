@@ -1,93 +1,101 @@
+// Archivo: apps/web/app/api/mapas/locks/route.js
+//
+// Retención de una plaza por 5 minutos mientras la persona elige y paga, para que dos
+// conductores no completen el formulario por el mismo lugar. Es una cortesía: lo que
+// impide la doble reserva es la validación al crearla.
+//
+//  - GET ?estacionamientoId=  plazas retenidas ahora (solo el nombre, no por quién).
+//  - POST { estacionamiento_id, spot_label }  retiene una plaza. Cada persona tiene una
+//    sola a la vez: al elegir otra se suelta la anterior.
+//  - DELETE ?lockId=  la suelta.
+
 import { NextResponse } from 'next/server';
-import { supabase, getSupabaseWithToken } from '@parkings/supabase-db';
+import { supabase } from '@parkings/supabase-db';
+import { rateLimit, clientIp } from '../../../../src/lib/rateLimit';
+import { plazasDe } from '../../../../src/lib/reservas';
+import { serverError } from '../../../../src/lib/security';
+import { clienteConfiable, getSesion } from '../../../../src/lib/sesion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function getToken(req) {
-  const h = req.headers.get('authorization') || '';
-  return h.startsWith('Bearer ') ? h.slice(7) : null;
-}
+const RETENCION_MS = 5 * 60_000;
+const fallo = (status, error) => NextResponse.json({ success: false, error }, { status });
+const enteroPositivo = (valor) => (Number.isInteger(Number(valor)) && Number(valor) > 0 ? Number(valor) : null);
 
-// GET: active locks for a parking
 export async function GET(request) {
-  const { searchParams } = new URL(request.url);
-  const estacionamientoId = searchParams.get('estacionamientoId');
-  if (!estacionamientoId) return NextResponse.json({ success: false, error: 'Falta estacionamientoId' }, { status: 400 });
+  try {
+    const id = enteroPositivo(new URL(request.url).searchParams.get('estacionamientoId'));
+    if (!id) return fallo(400, 'Falta estacionamientoId');
 
-  // Delete expired locks for this parking first (cleanup)
-  await supabase.from('spot_locks').delete().eq('estacionamiento_id', Number(estacionamientoId)).lt('expires_at', new Date().toISOString());
-
-  const { data, error } = await supabase
-    .from('spot_locks')
-    .select('spot_label, user_id, expires_at')
-    .eq('estacionamiento_id', Number(estacionamientoId));
-
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  return NextResponse.json({ success: true, data });
+    const { data, error } = await clienteConfiable(supabase)
+      .from('spot_locks')
+      .select('spot_label, expires_at')
+      .eq('estacionamiento_id', id)
+      .gt('expires_at', new Date().toISOString());
+    if (error) return serverError(request, error);
+    return NextResponse.json({ success: true, data });
+  } catch (err) {
+    return serverError(request, err);
+  }
 }
 
-// POST: acquire a lock for a spot
 export async function POST(request) {
-  const token = getToken(request);
-  if (!token) return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
+  try {
+    if (!rateLimit(`locks:${clientIp(request)}`, { max: 40, windowMs: 60_000 }).ok) {
+      return fallo(429, 'Demasiadas solicitudes. Intenta en un momento.');
+    }
+    const sesion = await getSesion(request);
+    if (!sesion) return fallo(401, 'No autenticado.');
 
-  const { estacionamiento_id, spot_label } = await request.json();
-  if (!estacionamiento_id || !spot_label) return NextResponse.json({ success: false, error: 'Faltan campos.' }, { status: 400 });
+    const { estacionamiento_id, spot_label } = (await request.json().catch(() => null)) ?? {};
+    const id = enteroPositivo(estacionamiento_id);
+    if (!id || !spot_label) return fallo(400, 'Faltan campos.');
 
-  const db = getSupabaseWithToken(token);
-  const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ success: false, error: 'Token inválido.' }, { status: 401 });
+    // Hay que borrar retenciones vencidas de otras personas: con el cliente del usuario
+    // RLS lo impedía y una plaza podía quedar bloqueada para siempre.
+    const bd = clienteConfiable(sesion.db);
+    const { data: estacionamiento } = await bd
+      .from('estacionamientos')
+      .select('total_spots, es_pmr')
+      .eq('id', id)
+      .maybeSingle();
+    if (!estacionamiento) return fallo(404, 'Estacionamiento no encontrado.');
+    if (!plazasDe(estacionamiento).some((p) => p.etiqueta === spot_label)) return fallo(400, 'Esa plaza no existe.');
 
-  // Cleanup expired lock on this spot (so it can be re-acquired)
-  await db.from('spot_locks').delete()
-    .eq('estacionamiento_id', Number(estacionamiento_id))
-    .eq('spot_label', spot_label)
-    .lt('expires_at', new Date().toISOString());
+    const ahora = new Date();
+    await bd.from('spot_locks').delete().eq('estacionamiento_id', id).eq('spot_label', spot_label).lt('expires_at', ahora.toISOString());
+    await bd.from('spot_locks').delete().eq('user_id', sesion.user.id);
 
-  // Check if there's an active lock by another user
-  const { data: existing } = await db.from('spot_locks')
-    .select('id, user_id')
-    .eq('estacionamiento_id', Number(estacionamiento_id))
-    .eq('spot_label', spot_label)
-    .single();
-
-  if (existing && existing.user_id !== user.id) {
-    return NextResponse.json({ success: false, error: 'Esta plaza acaba de ser reservada por otro usuario.' }, { status: 409 });
+    const { data: retencion, error } = await bd
+      .from('spot_locks')
+      .insert({
+        estacionamiento_id: id,
+        spot_label,
+        user_id: sesion.user.id,
+        expires_at: new Date(ahora.getTime() + RETENCION_MS).toISOString(),
+      })
+      .select('id')
+      .single();
+    if (error?.code === '23505') return fallo(409, 'Otra persona está eligiendo esta plaza.');
+    if (error) return serverError(request, error);
+    return NextResponse.json({ success: true, lockId: retencion.id }, { status: 201 });
+  } catch (err) {
+    return serverError(request, err);
   }
-
-  // If the same user already has a lock on this spot, return it
-  if (existing && existing.user_id === user.id) {
-    return NextResponse.json({ success: true, lockId: existing.id });
-  }
-
-  const { data: lock, error } = await db.from('spot_locks').insert({
-    estacionamiento_id: Number(estacionamiento_id),
-    spot_label,
-    user_id: user.id,
-    expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
-  }).select('id').single();
-
-  if (error) {
-    // Unique constraint violation → someone else just acquired it
-    if (error.code === '23505') return NextResponse.json({ success: false, error: 'Esta plaza acaba de ser tomada.' }, { status: 409 });
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ success: true, lockId: lock.id }, { status: 201 });
 }
 
-// DELETE: release a lock
 export async function DELETE(request) {
-  const token = getToken(request);
-  if (!token) return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
+  try {
+    const sesion = await getSesion(request);
+    if (!sesion) return fallo(401, 'No autenticado.');
+    const lockId = new URL(request.url).searchParams.get('lockId');
+    if (!lockId) return fallo(400, 'Falta lockId.');
 
-  const { searchParams } = new URL(request.url);
-  const lockId = searchParams.get('lockId');
-  if (!lockId) return NextResponse.json({ success: false, error: 'Falta lockId.' }, { status: 400 });
-
-  const db = getSupabaseWithToken(token);
-  const { error } = await db.from('spot_locks').delete().eq('id', lockId);
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  return NextResponse.json({ success: true });
+    const { error } = await clienteConfiable(sesion.db).from('spot_locks').delete().eq('id', lockId).eq('user_id', sesion.user.id);
+    if (error) return serverError(request, error);
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return serverError(request, err);
+  }
 }

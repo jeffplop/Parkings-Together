@@ -1,227 +1,179 @@
+// Fachada del navegador hacia las rutas de /api.
+//
+// Las rutas viven en este mismo despliegue y consultan Supabase desde el servidor, así
+// que no hay direcciones que configurar. Ninguna llamada lanza excepciones: siempre
+// devuelven un objeto con `success`, y `mensajeDeError` lo convierte en texto. Por eso
+// `void api.x()` es seguro donde no hace falta esperar.
+
 import { supabase } from '@parkings/supabase-db';
 
-// El web usa SIEMPRE route handlers de MISMO ORIGEN (/api/mapas, /api/reservas),
-// que viven dentro de apps/web y consultan Supabase en el servidor.
-// Esto elimina por completo la dependencia en runtime de microservicios externos
-// (cuya URL inlineada caía a localhost en Vercel), que era la causa de que los
-// estacionamientos no se mostraran en producción. Es determinista: no depende de
-// ninguna variable NEXT_PUBLIC_MS_*_URL que pudiera quedar mal configurada.
-const MAPAS_URL = '/api/mapas';
-const RESERVAS_URL = '/api/reservas';
-const FAVORITOS_URL = '/api/favoritos';
+const LECTURA_MS = 8_000;
+const ESCRITURA_MS = 20_000;
 
-/**
- * Cabeceras con el JWT del usuario (si hay sesión), para que RLS evalúe
- * auth.uid() en operaciones de escritura.
- */
-async function authHeaders() {
+const LATENCIA = 'El servicio está experimentando latencia o no está disponible.';
+/** El navegador dejó de esperar, pero el servidor puede haber terminado el trabajo. */
+const SIN_CONFIRMAR = 'No recibimos respuesta a tiempo. Revisa si la operación quedó hecha antes de repetirla.';
+
+/** JWT de la sesión, para que la base sepa quién hace la petición (RLS). */
+async function cabeceras() {
   const base = { 'Content-Type': 'application/json' };
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session?.access_token) base.Authorization = `Bearer ${session.access_token}`;
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) base.Authorization = `Bearer ${data.session.access_token}`;
   } catch {
-    // sin sesión → se envían solo las cabeceras base
+    // Sin sesión legible se consulta como visitante.
   }
   return base;
 }
 
 /**
- * Envoltorio Resiliente con AbortController y Timeout.
- * Límite estricto de 8 segundos. Si falla, retorna Fallback seguro
- * pero preservando el mensaje real del backend para no ocultar el error.
+ * Hace la petición con un límite de tiempo que incluye leer la sesión.
+ * Si falla, conserva lo que respondió el servidor y agrega el código en `status`.
+ *
+ * Las lecturas públicas van sin la sesión: con ella, la CDN no puede reutilizar respuestas.
  */
-async function fetchWithTimeout(url, options = {}, timeoutMs = 4000) {
-  const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), timeoutMs);
-
+async function pedir(url, { method = 'GET', body, publica = false, limite = method === 'GET' ? LECTURA_MS : ESCRITURA_MS } = {}) {
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(), limite);
   try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
-    clearTimeout(id);
-
-    let payload = null;
-    try { payload = await response.json(); } catch { /* respuesta sin cuerpo JSON */ }
-
-    if (!response.ok) {
-      return {
-        success: false,
-        error: payload?.error || `HTTP Error: ${response.status}`,
-        data: [],
-      };
-    }
-    return payload ?? { success: true, data: [] };
+    const headers = publica ? {} : await cabeceras();
+    control.signal.throwIfAborted();
+    const respuesta = await fetch(url, {
+      method,
+      headers,
+      signal: control.signal,
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+    const datos = await respuesta.json().catch(() => null);
+    if (respuesta.ok) return datos ?? { success: true, data: [] };
+    return {
+      ...datos,
+      success: false,
+      status: respuesta.status,
+      error: datos?.error || `HTTP Error: ${respuesta.status}`,
+      data: [],
+    };
   } catch (error) {
-    clearTimeout(id);
-    if (process.env.NODE_ENV === 'development') console.error(`[BFF Timeout/Error] Falló la petición a ${url}`, error.message);
+    if (process.env.NODE_ENV === 'development') console.error(`[api] ${method} ${url}`, error.message);
     return {
       success: false,
       error: true,
-      message: 'El servicio está experimentando latencia o no está disponible.',
+      message: method === 'GET' ? LATENCIA : SIN_CONFIRMAR,
       data: [],
       fallback: true,
     };
+  } finally {
+    clearTimeout(reloj);
   }
 }
 
-// --- API ORCHESTRATOR (BFF) ---
+/** Texto en español para mostrarle a la persona cuando una llamada falló. */
+export function mensajeDeError(res, porDefecto = 'No pudimos completar la operación. Inténtalo de nuevo.') {
+  if (typeof res?.error === 'string' && !res.error.startsWith('HTTP Error')) return res.error;
+  return res?.message === SIN_CONFIRMAR ? SIN_CONFIRMAR : porDefecto;
+}
+
+/** `?a=1&b=2` sin los filtros vacíos. */
+function consulta(parametros) {
+  const llenos = Object.entries(parametros).filter(([, v]) => v !== undefined && v !== null && v !== '');
+  return `?${new URLSearchParams(llenos)}`;
+}
+
+const PUBLICA = { publica: true };
+
+const MAPAS = '/api/mapas/search';
+const GEOCODIFICAR = '/api/mapas/geocodificar';
+const RETENCIONES = '/api/mapas/locks';
+const RESERVAS = '/api/reservas';
+const GESTION = '/api/reservas/manage';
+const PAGOS = '/api/pagos';
+const FAVORITOS = '/api/favoritos';
+const CONVERSACIONES = '/api/chat/conversaciones';
+const MENSAJES = '/api/chat/mensajes';
+const PREMIUM = '/api/premium';
+const AVISOS = '/api/avisos';
+
+const gestionar = (action, reserva_id, datos) =>
+  pedir(GESTION, { method: 'PATCH', body: { action, reserva_id, ...datos } });
+
 export const api = {
+  /** Mensajes sin leer y reservas por confirmar: { mensajes, reservas }. */
+  avisos: () => pedir(AVISOS),
   mapas: {
-    getMisEstacionamientos: (userId) =>
-      fetchWithTimeout(`${MAPAS_URL}/search?userId=${userId}`),
-
-    // Búsqueda avanzada: filtros combinables (q, comuna, pmr, disponible,
-    // precioMax, lat/lng/radius). Devuelve { success, data }.
-    buscar: (filtros = {}) => {
-      const qs = new URLSearchParams(
-        Object.entries(filtros).filter(([, v]) => v !== undefined && v !== null && v !== '')
-      ).toString();
-      return fetchWithTimeout(`${MAPAS_URL}/search?${qs}`);
-    },
-
-    crearEstacionamiento: async (data) =>
-      fetchWithTimeout(`${MAPAS_URL}/search`, {
-        method: 'POST',
-        headers: await authHeaders(),
-        body: JSON.stringify(data),
-      }),
-
-    eliminarEstacionamientos: async (ids) =>
-      fetchWithTimeout(`${MAPAS_URL}/search`, {
-        method: 'DELETE',
-        headers: await authHeaders(),
-        body: JSON.stringify({ ids }),
-      }),
-
-    actualizarOcupacion: async (id, occupied_spots) =>
-      fetchWithTimeout(`${MAPAS_URL}/search`, {
-        method: 'PATCH',
-        headers: await authHeaders(),
-        body: JSON.stringify({ id, occupied_spots }),
-      }),
-
-    actualizarEstacionamiento: async (id, data) =>
-      fetchWithTimeout(`${MAPAS_URL}/search`, {
-        method: 'PATCH',
-        headers: await authHeaders(),
-        body: JSON.stringify({ action: 'updateFull', id, ...data }),
-      }),
-
-    toggleActivar: async (id) =>
-      fetchWithTimeout(`${MAPAS_URL}/search`, {
-        method: 'PATCH',
-        headers: await authHeaders(),
-        body: JSON.stringify({ action: 'toggleActivo', id }),
-      }),
+    getMisEstacionamientos: (userId) => pedir(`${MAPAS}?userId=${userId}`),
+    /** Filtros combinables: q, region, comuna, pmr, disponible, precioMin, precioMax, lat, lng, radius. */
+    buscar: (filtros = {}) => pedir(`${MAPAS}${consulta(filtros)}`, PUBLICA),
+    /** Lugares de Chile que coinciden con un texto. Consultar solo al enviar el formulario. */
+    buscarDireccion: (q) => pedir(`${GEOCODIFICAR}${consulta({ q })}`, { ...PUBLICA, limite: ESCRITURA_MS }),
+    direccionDe: (lat, lng) => pedir(`${GEOCODIFICAR}${consulta({ lat, lng })}`, { ...PUBLICA, limite: ESCRITURA_MS }),
+    porId: (id) => pedir(`${MAPAS}${consulta({ id })}`, PUBLICA),
+    resenas: (estacionamiento_id) => pedir(`/api/resenas${consulta({ estacionamiento_id })}`, PUBLICA),
+    /** Las más recientes de todo el sitio, para la portada. */
+    ultimasResenas: () => pedir('/api/resenas', PUBLICA),
+    crearEstacionamiento: (datos) => pedir(MAPAS, { method: 'POST', body: datos }),
+    eliminarEstacionamientos: (ids) => pedir(MAPAS, { method: 'DELETE', body: { ids } }),
+    actualizarOcupacion: (id, occupied_spots) => pedir(MAPAS, { method: 'PATCH', body: { id, occupied_spots } }),
+    actualizarEstacionamiento: (id, datos) => pedir(MAPAS, { method: 'PATCH', body: { action: 'updateFull', id, ...datos } }),
+    toggleActivar: (id) => pedir(MAPAS, { method: 'PATCH', body: { action: 'toggleActivo', id } }),
+    /** Precio por hora de los lugares cercanos: { sugerido, min, max, comparables }. */
+    sugerirPrecio: (lat, lng) => pedir(`/api/precios/sugerencia${consulta({ lat, lng })}`, PUBLICA),
+    /** Aparta una plaza por 5 minutos mientras se termina la reserva. */
+    retener: (estacionamiento_id, spot_label) => pedir(RETENCIONES, { method: 'POST', body: { estacionamiento_id, spot_label } }),
+    soltar: (lockId) => pedir(`${RETENCIONES}${consulta({ lockId })}`, { method: 'DELETE' }),
   },
   reservas: {
-    verificarDisponibilidad: (parkingId) =>
-      fetchWithTimeout(`${RESERVAS_URL}/reserve?parkingId=${parkingId}`),
-
-    // crearReserva acepta opcionalmente fecha_inicio/fecha_fin (ISO 8601) para
-    // reserva PROFESIONAL anticipada; sin ellas, es reserva instantánea.
-    crearReserva: async (data) =>
-      fetchWithTimeout(`${RESERVAS_URL}/reserve`, {
-        method: 'POST',
-        headers: await authHeaders(),
-        body: JSON.stringify(data),
+    verificarDisponibilidad: (parkingId) => pedir(`${RESERVAS}/reserve?parkingId=${parkingId}`),
+    /** Plazas de un estacionamiento y cuáles están libres en ese horario (fechas ISO). */
+    plazas: (parkingId, inicio, fin) => pedir(`${RESERVAS}/plazas${consulta({ parkingId, inicio, fin })}`),
+    /** { parking_id, spot_label?, fecha_inicio?, fecha_fin?, duration_hours? } */
+    crearReserva: (datos) => pedir(`${RESERVAS}/reserve`, { method: 'POST', body: datos }),
+    /** scope: 'conductor' (las que hice) | 'arrendador' (las que recibí). */
+    listar: (scope = 'conductor') => pedir(`${GESTION}?scope=${scope}`),
+    /** Lo que muestra el código QR del comprobante. */
+    verificar: (id) => pedir(`${RESERVAS}/verificar${consulta({ r: id })}`),
+    confirmar: (id) => gestionar('confirmar', id),
+    llegada: (id) => gestionar('llegada', id),
+    cobrado: (id) => gestionar('cobrado', id),
+    completar: (id) => gestionar('completar', id),
+    cancelar: (id) => gestionar('cancelar', id),
+    reprogramar: (id, fecha_inicio, fecha_fin) => gestionar('reprogramar', id, { fecha_inicio, fecha_fin }),
+    calificar: (id, calificacion, comentario, foto, editar) =>
+      gestionar('calificar', id, {
+        calificacion,
+        comentario,
+        ...(foto && { review_photo_url: foto }),
+        ...(editar && { editar: true }),
       }),
-
-    // Listado de reservas del usuario. scope: 'conductor' | 'arrendador'.
-    listar: async (scope = 'conductor') =>
-      fetchWithTimeout(`${RESERVAS_URL}/manage?scope=${scope}`, {
-        headers: await authHeaders(),
-      }),
-
-    confirmar: async (reserva_id) =>
-      fetchWithTimeout(`${RESERVAS_URL}/manage`, {
-        method: 'PATCH',
-        headers: await authHeaders(),
-        body: JSON.stringify({ action: 'confirmar', reserva_id }),
-      }),
-
-    cancelar: async (reserva_id) =>
-      fetchWithTimeout(`${RESERVAS_URL}/manage`, {
-        method: 'PATCH',
-        headers: await authHeaders(),
-        body: JSON.stringify({ action: 'cancelar', reserva_id }),
-      }),
-
-    reprogramar: async (reserva_id, fecha_inicio, fecha_fin) =>
-      fetchWithTimeout(`${RESERVAS_URL}/manage`, {
-        method: 'PATCH',
-        headers: await authHeaders(),
-        body: JSON.stringify({ action: 'reprogramar', reserva_id, fecha_inicio, fecha_fin }),
-      }),
-
-    completar: async (reserva_id) =>
-      fetchWithTimeout(`${RESERVAS_URL}/manage`, {
-        method: 'PATCH',
-        headers: await authHeaders(),
-        body: JSON.stringify({ action: 'completar', reserva_id }),
-      }),
-
-    calificar: async (reserva_id, calificacion, comentario, photoUrl) =>
-      fetchWithTimeout(`${RESERVAS_URL}/manage`, {
-        method: 'PATCH',
-        headers: await authHeaders(),
-        body: JSON.stringify({ action: 'calificar', reserva_id, calificacion, comentario, ...(photoUrl ? { review_photo_url: photoUrl } : {}) }),
-      }),
+  },
+  pagos: {
+    /** Deja la reserva para pagar en efectivo al llegar. */
+    efectivo: (reserva_id) => pedir(PAGOS, { method: 'POST', body: { reserva_id, provider: 'efectivo' } }),
+    estado: (id) => pedir(`${PAGOS}${consulta({ id })}`),
+    /** Devuelve la dirección de Webpay. Para ir a pagar, usa `pagarConWebpay`. */
+    iniciarWebpay: (reserva_id, amount) => pedir(`${PAGOS}/webpay/init`, { method: 'POST', body: { reserva_id, amount } }),
+  },
+  cuenta: {
+    crear: (datos) => pedir('/api/auth/signup', { method: 'POST', body: datos }),
+    /** Todo lo que se guarda de la persona. */
+    datos: () => pedir('/api/cuenta'),
+    /** Exige haber escrito la contraseña hace menos de 5 minutos. */
+    cerrar: () => pedir('/api/cuenta', { method: 'DELETE' }),
   },
   premium: {
-    // Plan actual del usuario autenticado.
-    estado: async () =>
-      fetchWithTimeout(`/api/premium`, { headers: await authHeaders() }),
-
-    // Cambia de plan (flujo de pago simulado en la demo).
-    suscribir: async (plan, ciclo = 'mensual') =>
-      fetchWithTimeout(`/api/premium`, {
-        method: 'POST',
-        headers: await authHeaders(),
-        body: JSON.stringify({ plan, ciclo }),
-      }),
+    estado: () => pedir(PREMIUM),
+    suscribir: (plan, ciclo = 'mensual') => pedir(PREMIUM, { method: 'POST', body: { plan, ciclo } }),
   },
   favoritos: {
-    listar: async () =>
-      fetchWithTimeout(`${FAVORITOS_URL}`, { headers: await authHeaders() }),
-
-    agregar: async (estacionamiento_id) =>
-      fetchWithTimeout(`${FAVORITOS_URL}`, {
-        method: 'POST',
-        headers: await authHeaders(),
-        body: JSON.stringify({ estacionamiento_id }),
-      }),
-
-    quitar: async (estacionamiento_id) =>
-      fetchWithTimeout(`${FAVORITOS_URL}`, {
-        method: 'DELETE',
-        headers: await authHeaders(),
-        body: JSON.stringify({ estacionamiento_id }),
-      }),
+    listar: () => pedir(FAVORITOS),
+    agregar: (estacionamiento_id) => pedir(FAVORITOS, { method: 'POST', body: { estacionamiento_id } }),
+    quitar: (estacionamiento_id) => pedir(FAVORITOS, { method: 'DELETE', body: { estacionamiento_id } }),
   },
   chat: {
-    // Lista las conversaciones del usuario (con no-leídos y último mensaje).
-    conversaciones: async () =>
-      fetchWithTimeout(`/api/chat/conversaciones`, { headers: await authHeaders() }),
-
-    // Inicia o recupera la conversación con el arrendador de un estacionamiento.
-    iniciar: async (estacionamiento_id) =>
-      fetchWithTimeout(`/api/chat/conversaciones`, {
-        method: 'POST',
-        headers: await authHeaders(),
-        body: JSON.stringify({ estacionamiento_id }),
-      }),
-
-    // Mensajes de una conversación (al pedirlos, la marca como leída).
-    mensajes: async (conversacion_id) =>
-      fetchWithTimeout(`/api/chat/mensajes?conversacion_id=${conversacion_id}`, {
-        headers: await authHeaders(),
-      }),
-
-    // Envía un mensaje.
-    enviar: async (conversacion_id, body) =>
-      fetchWithTimeout(`/api/chat/mensajes`, {
-        method: 'POST',
-        headers: await authHeaders(),
-        body: JSON.stringify({ conversacion_id, body }),
-      }),
+    conversaciones: () => pedir(CONVERSACIONES),
+    /** Abre la conversación con el anfitrión de un estacionamiento, o recupera la que había. */
+    iniciar: (estacionamiento_id) => pedir(CONVERSACIONES, { method: 'POST', body: { estacionamiento_id } }),
+    /** Pedir los mensajes los marca como leídos. */
+    mensajes: (conversacion_id) => pedir(`${MENSAJES}?conversacion_id=${conversacion_id}`),
+    enviar: (conversacion_id, body) => pedir(MENSAJES, { method: 'POST', body: { conversacion_id, body } }),
   },
 };

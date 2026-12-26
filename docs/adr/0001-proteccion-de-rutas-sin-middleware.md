@@ -2,6 +2,8 @@
 
 - **Estado:** Aceptada
 - **Fecha:** 2026-07-25
+- **Nota (2026-12-23):** `middleware.js` volvió a existir, **solo para la CSP** de las páginas
+  dinámicas ([ADR 0003](0003-csp-huellas-y-nonce.md)). No autoriza a nadie: esta decisión sigue vigente.
 - **Contexto previo:** el repositorio contenía `apps/web/middleware.js` como *passthrough*
   con `matcher: []` (no interceptaba ninguna ruta) y una nota extensa explicando por qué.
 

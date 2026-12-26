@@ -1,160 +1,147 @@
-# Pagos — Webpay Plus (Transbank) y comisión de la plataforma
+# Pagos
 
-Documento operativo del módulo de pagos: cómo funciona, cómo se cobra la
-comisión y **qué falta para cobrar dinero real**.
+El conductor paga el total a Parkings Together, que es un único comercio de Webpay Plus (Transbank).
+De ahí sale la comisión de la plataforma, y el resto se le debe al anfitrión. También se puede pagar
+en efectivo al llegar: ese dinero lo recibe el anfitrión y no lleva comisión.
 
-> **Estado actual:** integración **verificada de extremo a extremo en
-> producción**, pero corriendo en el **ambiente de integración (prueba)** de
-> Transbank. Con tarjetas de prueba — **no mueve dinero real** hasta configurar
-> una cuenta de comercio propia (ver [Pasar a producción](#pasar-a-producción)).
+> Hoy Webpay está en el **ambiente de integración**: el recorrido es real, pero no se cobra dinero.
+> Lo que falta para cobrar de verdad está en [OPERACION.md](OPERACION.md#antes-de-cobrar-dinero-real).
 
----
+## Pagar con tarjeta
 
-## 1. Arquitectura del flujo
+1. `POST /api/pagos/webpay/init` comprueba que la reserva sea de quien paga y siga vigente, toma el
+   monto **de la reserva** y crea la transacción en Transbank. Guarda el pago como `pending`.
+2. El navegador envía a la persona al formulario de Transbank. Los datos de la tarjeta nunca pasan
+   por nuestro servidor.
+3. Transbank la devuelve a `/api/pagos/webpay/return`. Antes de confirmar el cobro se revisa que la
+   reserva siga en pie, valga lo mismo y no se haya pagado por otra vía. Si algo cambió, no se
+   confirma y no hay cobro.
+4. Se guarda el resultado y la persona ve `/pago/resultado?pago=<id>`. La página lo lee de la base:
+   nadie puede fabricar un «pago aprobado» escribiendo la dirección a mano.
 
-El usuario paga el total a Parkings Together (un único comercio Transbank).
-Los datos de la tarjeta **los maneja Transbank**, nunca nuestro servidor.
+Si la persona cierra la ventana al volver, el pago queda `pending`. Se le vuelve a preguntar a
+Transbank cuando ella mira sus reservas, cancela o intenta pagar otra vez: ningún pago se da por
+perdido sin esa respuesta, y no se puede pagar dos veces. Si resulta que el banco cobró y la reserva
+ya no acepta ese pago, el dinero se devuelve.
 
-```
-Usuario confirma pago (ParkingSelector)
-        │
-        ▼
-POST /api/pagos/webpay/init ───────────────► Transbank: crea transacción
-  · auth (Bearer) + valida monto/reserva       devuelve { token, url }
-  · registra payment status=pending
-        │
-        ▼  (form POST token_ws → url)
-   Webpay (transbank.cl): el usuario ingresa su tarjeta
-        │
-        ▼  (Transbank redirige de vuelta)
-POST /api/pagos/webpay/return ─────────────► Transbank: commit(token)
-  · confirma resultado                          { response_code, status, amount }
-  · actualiza payment → completed | failed
-  · guarda comisión en metadata
-        │
-        ▼  (redirect 303)
-/pago/resultado?estado=ok|error|cancelado&monto=…
-```
+Un pago con tarjeta confirma la reserva al instante. El anfitrión todavía puede cancelarla, y en ese
+caso se devuelve todo.
 
-**Archivos:**
+El efectivo se anota cuando el anfitrión lo recibe, por lo que la reserva vale en ese momento.
 
-| Archivo | Rol |
-|---|---|
-| `apps/web/src/lib/webpay.js`            | Cliente REST de Transbank (`create` + `commit`). |
-| `apps/web/src/lib/fees.js`              | Cálculo de la comisión (split del monto). |
-| `apps/web/app/api/pagos/webpay/init/`   | Inicia la transacción y registra el pago pendiente. |
-| `apps/web/app/api/pagos/webpay/return/` | Confirma (commit) y actualiza el pago. |
-| `apps/web/app/pago/resultado/`          | Pantalla de éxito / rechazo / cancelado. |
-| `apps/web/src/components/ParkingSelector.js` | Dispara el flujo si el método es Webpay. |
+Una persona puede pagar en una pestaña y mover la reserva en otra, justo cuando el anfitrión recibe
+el efectivo. Cada pedido guarda lo suyo y después llama a `conciliar`, que aplica siempre la misma
+regla: queda un solo pago, por lo que la reserva vale ahora, y los demás se devuelven. Si uno es en
+efectivo queda ese, porque no se puede devolver desde aquí.
 
-El método **"Efectivo al llegar"** y los cobros simulados (`mock`) siguen por
-`POST /api/pagos` (capa `src/lib/payments.js`) — ese camino también registra la
-comisión.
+| `payments.status` | Significa |
+| --- | --- |
+| `pending` | Falta saber el resultado, o se paga en efectivo al llegar |
+| `completed` | Pagado |
+| `failed` | No se pagó: lo rechazó el banco, la persona lo anuló o la reserva ya no lo aceptaba |
+| `expired` | No se pagó: se acabó el tiempo en Webpay o se canceló la reserva |
+| `refunded` | Se devolvió el dinero |
 
----
+En `metadata.motivo` queda por qué no se aceptó: `anulado`, `vencido`, `monto_cambiado`,
+`reserva_no_vigente`, `reserva_ya_pagada`, `reserva_cancelada` o `cerrado_antes` (otra ventana cerró
+primero ese pago). Si lo rechazó el banco no hay motivo, sino el `response_code` de Transbank.
 
-## 2. Comisión de la plataforma
+`metadata.devolucion_pendiente` marca, con su fecha, un cobro que se debe devolver. Es una decisión
+definitiva: ese pago ya no puede pagar la reserva.
 
-El cobro es a un **único comercio** (Parkings Together). De cada pago se separa,
-para efectos contables, cuánto es ingreso de la plataforma y cuánto se le debe
-liquidar al dueño del estacionamiento:
+## Devoluciones
 
-```
-platform_fee = round(amount × PLATFORM_FEE_PCT / 100)   ← ingreso de la plataforma
-owner_payout = amount − platform_fee                    ← se liquida al dueño
-```
+Al cancelar una reserva pagada con tarjeta se le pide la devolución a Transbank en el momento. Si
+Transbank no responde o la rechaza, la reserva se cancela igual y el pago queda marcado. La persona ve
+que su devolución está pendiente, y se vuelve a pedir cada vez que abre sus reservas o la página de
+ese pago. Qué se devuelve en cada caso está en [RESERVAS-PRO.md](RESERVAS-PRO.md#cancelar).
 
-Esto se calcula en `src/lib/fees.js` y se guarda en `payments.metadata` en cada
-pago (`fee_pct`, `platform_fee`, `owner_payout`). El porcentaje se controla con
-la variable `PLATFORM_FEE_PCT` (por defecto **10%**).
+### Lo que hay que revisar cada día
 
-**Importante (honestidad operativa):** Transbank deposita el **total** en la
-cuenta del comercio. El `owner_payout` es lo que la plataforma **le debe** al
-dueño; la liquidación a su cuenta es un paso aparte (transferencia/settlement
-manual, o Webpay Mall multicomercio en el futuro). Hoy queda **registrado**, no
-se transfiere automáticamente.
-
-### Reporte de ingresos
+Lo que se debe devolver:
 
 ```sql
-select
-  count(*)                                      as pagos,
-  sum(amount)                                   as bruto_clp,
-  sum((metadata->>'platform_fee')::numeric)     as comision_plataforma_clp,
-  sum((metadata->>'owner_payout')::numeric)     as a_liquidar_duenos_clp
-from payments
-where status = 'completed';
+SELECT id, provider, amount, metadata ->> 'buy_order' AS orden, metadata ->> 'devolucion_pendiente' AS desde
+FROM payments
+WHERE metadata ? 'devolucion_pendiente' AND status <> 'refunded'
+ORDER BY desde;
 ```
 
----
+- **`webpay`:** se reintentan solas, pero solo cuando la persona vuelve a entrar. Si una lleva más de
+  dos días en la lista, se busca por su orden en el portal de Transbank y se devuelve ahí.
+- **`efectivo`:** las devuelve el anfitrión en persona. Hay que confirmarlo con él.
 
-## 3. Variables de entorno
+Las que se resuelven a mano se marcan, con el `id` de la lista:
 
-| Variable | Por defecto | Descripción |
-|---|---|---|
-| `TBK_ENV`            | `integration` | `integration` (prueba) o `production` (real). |
-| `TBK_COMMERCE_CODE`  | código público de prueba | Código de comercio de Transbank. |
-| `TBK_API_KEY`        | llave pública de prueba  | API key (secret) de Transbank. |
-| `PLATFORM_FEE_PCT`   | `10` | Comisión de la plataforma, 0–100. |
+```sql
+UPDATE payments SET status = 'refunded' WHERE id = '…';
+```
 
-En **integración** no hace falta definir nada: el código trae las credenciales
-públicas de prueba de Transbank. En **producción** hay que definir las tres
-primeras con los datos de la cuenta de comercio real.
+Los pagos de los que no se sabe cómo terminaron:
 
----
+```sql
+SELECT id, amount, metadata ->> 'buy_order' AS orden, created_at
+FROM payments
+WHERE status = 'pending' AND metadata ? 'volvio' AND NOT metadata ? 'devolucion_pendiente'
+  AND created_at < now() - interval '1 day'
+ORDER BY created_at;
+```
 
-## 4. Pasar a producción
+Hay que buscar cada orden en el portal: Transbank informa el estado por la API
+[solo durante 7 días](https://www.transbankdevelopers.cl/referencia/webpay). Si no se cobró, se marca
+`failed`; si se cobró, se devuelve y se marca `refunded`.
 
-> Esto requiere identidad/empresa y **solo lo puede hacer el dueño del negocio**.
+## Comisión
 
-1. **Abrir cuenta de comercio en Transbank** (Webpay Plus). Existe la opción
-   *Transbank para Emprendedores* para partir sin gran formalización. Se necesita
-   RUT, datos de la persona/empresa y una cuenta bancaria para los depósitos.
-2. Transbank entrega un **Commerce Code** y una **API Key** de producción.
-3. En **Vercel → Project → Settings → Environment Variables** (Production):
-   ```
-   TBK_ENV=production
-   TBK_COMMERCE_CODE=<tu código real>
-   TBK_API_KEY=<tu llave real>
-   ```
-4. Redeploy. El mismo código apunta solo a `https://webpay3g.transbank.cl`.
-   **No hay que cambiar nada más.**
-5. Hacer una compra real de monto bajo para validar el depósito.
+Depende del plan del anfitrión: 15 % en el gratuito, 8 % en Plus y 5 % en Premium. Los porcentajes
+viven en `COMISION_ANFITRION` (`apps/web/src/lib/planes.js`), de donde los toman la página de planes,
+el panel y el cobro. No hay una variable de entorno para cambiarlos.
 
-> **Responsabilidad tributaria:** cobrar a terceros y repartir pagos implica
-> emitir boletas/facturas y declarar. Revisar con un contador antes de operar
-> comercialmente.
+Cada pago guarda en `metadata` la comisión que se le aplicó (`fee_pct`, `platform_fee` y
+`owner_payout`). Si el anfitrión cambia de plan, los pagos anteriores no cambian.
 
----
+**Todavía no existe la transferencia a los anfitriones.** Transbank deposita el total en la cuenta
+del comercio, y esta consulta dice cuánto se le debe a cada uno:
 
-## 5. Tarjetas de prueba (ambiente de integración)
+```sql
+SELECT e.user_id AS anfitrion,
+       count(*) AS pagos,
+       sum(p.amount) AS cobrado,
+       sum((p.metadata->>'platform_fee')::numeric) AS comision,
+       sum((p.metadata->>'owner_payout')::numeric) AS por_transferir
+FROM payments p
+JOIN reservas r ON r.id = p.reserva_id
+JOIN estacionamientos e ON e.id = r.estacionamiento_id
+WHERE p.status = 'completed' AND p.provider = 'webpay' AND NOT p.metadata ? 'devolucion_pendiente'
+GROUP BY e.user_id;
+```
 
-| Tarjeta | Número | Resultado |
-|---|---|---|
-| VISA (crédito)      | `4051 8856 0044 6623` | **Aprueba** |
-| MASTERCARD (crédito)| `5186 0595 5959 0568` | Rechaza |
-| Fecha / CVV         | cualquiera futura · `123` | |
-| Banco (RUT / clave) | `11.111.111-1` / `123` | En la pantalla del banco elegir **Aceptar**. |
+## Configuración
 
----
+| Variable | Sin ella |
+| --- | --- |
+| `TBK_ENV` | `integration`. Con `production` se cobra dinero real |
+| `TBK_COMMERCE_CODE` | El código público de prueba de Transbank |
+| `TBK_API_KEY` | La clave pública de prueba de Transbank |
 
-## 6. Estados del pago (`payments.status`)
+`TBK_ENV` también se lee al compilar, para avisar en pantalla que no se cobra dinero real: después de
+cambiarla hay que volver a publicar.
 
-| Estado | Significado |
-|---|---|
-| `pending`   | Transacción creada, esperando que el usuario pague. |
-| `completed` | Pago aprobado por Transbank (`response_code = 0` + `AUTHORIZED`). |
-| `failed`    | Rechazado por el banco o error en el commit. |
-| `cancelled` | El usuario abortó el formulario de Webpay (volvió sin pagar). |
+Tarjeta de prueba que aprueba: VISA `4051 8856 0044 6623`, CVV `123`, cualquier fecha futura. En la
+pantalla del banco, RUT `11.111.111-1` y clave `123`. La MASTERCARD `5186 0595 5959 0568` rechaza.
 
----
+## Planes pagados
 
-## 7. Seguridad
+Con Webpay en prueba, `/premium` permite cambiar de plan sin pagar. Con `TBK_ENV=production` la API
+responde 409 a los planes pagados: **la suscripción todavía no está construida**, y así nadie recibe
+un plan gratis.
 
-- Los datos de la tarjeta **nunca** tocan nuestro servidor: los captura Transbank.
-- `init` exige sesión (Bearer) y valida que el monto coincida con
-  `reservas.precio_total` y que la reserva sea del propio usuario (anti-manipulación).
-- `return` confirma contra Transbank con `commit`; el estado del pago se decide
-  por la respuesta de Transbank, no por el cliente.
-- La API key de producción vive solo en variables de entorno de Vercel, fuera del
-  repositorio.
+## Dónde está
+
+| Archivo | Qué hace |
+| --- | --- |
+| `apps/web/src/lib/cobros.js` | Las reglas: quién paga, cuánto, qué pasa al volver y al cancelar |
+| `apps/web/src/lib/webpay.js` | Las llamadas a Transbank |
+| `apps/web/src/lib/payments.js` | Los medios de pago disponibles |
+| `apps/web/tests/cobros.test.js` | El recorrido completo, con un Transbank falso |
+| `apps/web/tests/cruces.test.js` | Dos pedidos a la vez, en todos los órdenes en que se pueden mezclar |

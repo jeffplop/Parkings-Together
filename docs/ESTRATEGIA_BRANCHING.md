@@ -1,5 +1,7 @@
 # Estrategia de Branching — Parkings Together
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`docs/OPERACION.md`](OPERACION.md#publicar-un-cambio).
+
 **Asignatura:** Desarrollo Fullstack III — Parcial N°2  
 **Institución:** DuocUC  
 **Proyecto:** Parkings Together  

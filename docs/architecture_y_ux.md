@@ -1,5 +1,7 @@
 # Documento de Arquitectura y Evolución UI/UX: "Parkings Together"
 
+> **Documento histórico**, de mayo de 2026. Describe el proyecto como era entonces. Lo vigente está en [`apps/web/README.md`](../apps/web/README.md).
+
 **Objetivo:** Proveer el contexto absoluto sobre el rediseño de la interfaz, el cambio de paradigma funcional y la implementación técnica del mapa interactivo predictivo (MVP) para la plataforma P2P de estacionamientos.
 
 ## 1. Evolución de Marca y UI (Design System)

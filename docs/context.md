@@ -1,5 +1,7 @@
 # Contexto Técnico y Arquitectura
 
+> **Documento histórico**, de mayo de 2026. Describe el proyecto como era entonces. Lo vigente está en [`README.md`](../README.md).
+
 ## Propósito del Sistema
 Compartiendo Espacio es una red P2P inteligente para estacionamientos. Su propósito es optimizar la movilidad urbana y reducir emisiones al facilitar que dueños de espacios privados (anfitriones) arrienden sus espacios a conductores en tiempo real.
 

@@ -15,60 +15,81 @@ versionado de [SemVer](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE`.
 
 ## [No publicado]
 
-> Contiene un **cambio rompiente** (eliminación de `/api/support/chat`). Al publicar,
-> corresponde una versión mayor (`2.0.0`) según SemVer.
+> Contiene **cambios rompientes**: al publicar corresponde la versión `2.0.0`. Cómo publicarla la
+> primera vez, y en qué orden, está en [`docs/OPERACION.md`](docs/OPERACION.md#publicar-esta-versión-por-primera-vez).
 
-### Corregido
-- **El mapa mostraba "API KEY REQUIRED" sobre toda la superficie.** CARTO exige una API
-  key para sus basemaps desde 2025 y, sin ella, devuelve los tiles con esa marca de agua
-  incrustada. Se cambió el proveedor por defecto a **Esri World Dark Gray Base** (oscuro,
-  sin key, sin marca de agua), centralizado en `src/lib/mapTiles.js` y sobreescribible por
-  entorno (`NEXT_PUBLIC_MAP_TILES_URL` / `_ATTRIBUTION`).
-- **`403 Forbidden` en consola al cargar el mapa.** La geolocalización por IP usaba
-  `ip-api.com`, cuyo tier gratuito es solo HTTP y devuelve 403 desde una página HTTPS. El
-  usuario que negaba el GPS acababa **siempre** en Santiago, ignorando su ciudad. Se
-  reemplazó por `geojs` (primario) e `ipwho.is` (respaldo), ambos keyless sobre HTTPS.
-- Dos avisos de lint reales: directiva `eslint-disable` muerta en `profile/page.js` y un
-  `console.log` de producción en `gemini.js` (ahora `console.warn` solo en desarrollo).
-- **`sql/014_recalcular_ratings.sql`** (nuevo): recalcula `rating`/`reviews_count` desde
-  `reservas.calificacion` (la fuente de verdad), corrigiendo el "social proof" falso de las
-  semillas de demostración. Idempotente; se ejecuta en el panel de Supabase.
+### Rompe con lo anterior
+- **`SUPABASE_SERVICE_ROLE_KEY` es obligatoria** en el servidor web, también en desarrollo.
+- Desaparece `POST /api/support/chat` (el chat de soporte con IA).
+- `POST /api/pagos` ya no acepta pagos con tarjeta: van por `/api/pagos/webpay/init`.
+- `GET /api/mapas/search` ya no entrega la dirección, y de una casa particular da un punto aproximado.
+- Las rutas y los datos de cada una están en `/api-docs`.
+
+### Añadido
+- **Buscar por destino.** Se escribe una dirección, un lugar o una comuna, y la lista compara el costo
+  de toda la estadía y los minutos a pie. Los filtros y el destino quedan en la dirección de la página.
+- **Reservar una plaza concreta**, para ahora o para otro día, con el total a la vista en cada paso. La
+  plaza elegida queda apartada cinco minutos.
+- **Pagar con Webpay o en efectivo al llegar.** El pago queda ligado a su reserva. Si ella cambia
+  mientras se paga, no se cobra o se devuelve; y al cancelar se pide la devolución a Transbank.
+- **Comprobante con código QR**, que se puede agregar al calendario, compartir o imprimir. Al
+  escanearlo, el anfitrión registra la llegada, la salida y el pago en efectivo.
+- **Panel para conducir y para arrendar con la misma cuenta**, con ingresos por mes, reservas por
+  atender y qué le falta a cada anuncio.
+- **Ficha pública de cada estacionamiento**, con su título, imagen y datos para los buscadores.
+- Precio sugerido según los lugares cercanos, límites por plan, nivel e insignias del conductor,
+  respuestas rápidas en el chat y recuperación de contraseña.
+- La hora del estacionamiento, además de la del dispositivo, cuando no son la misma.
+- **Privacidad:** descarga de los datos propios, cierre de cuenta, consentimiento con fecha, política de
+  privacidad, términos de uso y medición solo con permiso.
+- Mapa del sitio, `robots.txt` y `llms.txt`.
+- **Pruebas:** la base de datos en un PostgreSQL local (`npm run test:sql`), los recorridos completos y
+  la accesibilidad en Chrome (`npm run test:e2e -w web`), y más de 300 pruebas nuevas de lógica y de la API.
+- `docs/OPERACION.md`: publicar, volver atrás, cambiar claves y qué falta para cobrar de verdad.
 
 ### Cambiado
-- **Dependencias actualizadas** (bumps seguros de Dependabot): `swagger-ui-react` 5.32.13,
-  `@supabase/supabase-js` 2.112.x, `@hookform/resolvers` 5.8.0, herramientas de desarrollo
-  (jest/turbo/babel) y GitHub Actions (checkout/setup-node v7, cache v6, upload-artifact v7).
-  El grupo `next`/`react` se mantiene pineado en 16.2.11/19.2.6 a propósito: el bump a Next
-  16.3 rompía la resolución de `eslint-config-next` en la raíz del monorepo.
-- `ms-reservas` marcado explícitamente como **demostración didáctica** del patrón Saga (con
-  condición de carrera conocida, no desplegado, no usado por el frontend); el camino real de
-  producción es la RPC `reservar_estacionamiento` con `FOR UPDATE`.
-- `docs/QA_FINDINGS.md`: marcado como obsoleto el hallazgo del chat IA (eliminado; IA en
-  Gemini).
+- **Diseño nuevo en todo el sitio**, con una paleta propia y pensado primero para el teléfono. Cumple el
+  contraste y las reglas de WCAG 2.2 AA que se pueden revisar de forma automática.
+- **Las fracciones se cobran en proporción**, sin redondear hacia arriba, y quedarse menos nunca cuesta
+  más que la hora o el día completo.
+- La comisión depende del plan del anfitrión: 15, 8 o 5 %. Es la misma que se publica y la que se cobra.
+- Se puede cancelar y recuperar todo hasta 15 minutos después de la hora de llegada. Una reserva sin
+  pagar libera la plaza a los 20 minutos.
+- «Ranking» pasa a llamarse «Mejor evaluados» y solo cuenta reseñas de reservas terminadas.
+- Las tipografías y los íconos salen del propio sitio. Los íconos bajan de 257 a 22 KB.
+- **Next.js 16.5.3.** `next` se declara también en la raíz, porque `eslint-config-next` lo busca ahí.
+- La página de la API usa `swagger-ui-dist`: `swagger-ui-react` no acepta React 19.
+- El mapa usa Esri: CARTO exige una clave desde 2025. La ubicación por IP usa geojs e ipwho.is:
+  ip-api no funciona en páginas seguras.
+- `ms-reservas`, `ms-mapas` y `auth` quedan marcados como demostración: la web no los usa.
+
+### Corregido
+- La búsqueda por radio devolvía estacionamientos de todo el país.
+- Dos personas podían reservar la misma plaza en horarios que se cruzaban.
+- Al publicar un estacionamiento se perdían las fotos.
+- Las reservas terminadas seguían apareciendo como vigentes, y no se podían calificar.
+- La nota de un lugar mezclaba datos de ejemplo con reseñas reales.
+- Con Webpay en producción, el sitio habría seguido diciendo «modo de prueba».
 
 ### Eliminado
-- **Chat de soporte con IA** (widget flotante "Dareko"): componente `SupportChat.js`, ruta
-  `POST /api/support/chat` y su documentación en el OpenAPI. La **mensajería en tiempo real
-  conductor↔arrendador** (`/api/chat/*`) es una función distinta y **se conserva**.
-- Corregido `.env.example`, que aún pedía `ANTHROPIC_API_KEY` para ese chat pese a la
-  migración a Gemini (v1.0.0); ahora documenta `GEMINI_API_KEY`, las variables del mapa y
-  las de Webpay.
+- El chat de soporte con IA y el resumen de reseñas con IA. La mensajería entre conductor y anfitrión
+  es otra cosa y se mantiene.
+- La comparación con otras marcas y las promesas de funciones que no existen. Las que vienen dicen
+  «Próximamente».
+- Dependencias que nadie usaba: `zod`, `react-hook-form`, `@hookform/resolvers`, `leaflet.heat`, `pg`,
+  `@eslint/eslintrc` y `@testing-library/*`.
 
 ### Seguridad
-- **Hueco en `POST /api/pagos` (cerrado).** Las validaciones de propiedad y de monto vivían
-  dentro de `if (reserva)`; como la RLS de `reservas` oculta las reservas ajenas, enviar el
-  `reserva_id` de otra persona hacía que `reserva` fuera `null` y **se saltaran todas las
-  validaciones**, registrando un pago "completado" sobre una reserva ajena con monto
-  arbitrario (y rompiendo la idempotencia). Ahora, si se envía un `reserva_id`, la reserva
-  debe existir y ser visible, o se rechaza con 404.
-- **`sql/015_payments_idempotencia.sql`** (nuevo): índice único parcial que garantiza un solo
-  pago `completed` por reserva a nivel de BD, eliminando la carrera del check-then-act de la
-  idempotencia (doble clic → dos pagos).
-- Se documentó el estado de endurecimiento de Supabase en `docs/SEGURIDAD.md` (dos ajustes
-  pendientes de panel: listado de buckets públicos y protección de contraseñas filtradas).
-
-**⚠ Cambio rompiente:** `POST /api/support/chat` deja de existir. Ningún cliente propio lo
-consumía (solo el widget eliminado).
+- **Las reglas de pagos, precios, planes, cupos y direcciones las hace cumplir la base**
+  ([`sql/017`](sql/017_reglas_en_la_base.sql), [ADR 0004](docs/adr/0004-la-base-hace-cumplir-las-reglas.md)),
+  y PostGIS sale de la parte que publica la API ([`sql/018`](sql/018_postgis_fuera_de_public.sql)).
+- **La dirección y el punto exactos de una casa** solo los recibe quien tiene la reserva confirmada.
+- Content-Security-Policy estricta sin perder las páginas estáticas
+  ([ADR 0003](docs/adr/0003-csp-huellas-y-nonce.md)).
+- Un pago no se puede registrar sobre la reserva de otra persona, ni dos veces sobre la misma.
+- Las fotos pierden su ubicación GPS antes de subirse.
+- `npm audit`: 0 alertas en lo que se publica. Las 18 de las herramientas están explicadas en
+  [`SECURITY.md`](SECURITY.md).
 
 ---
 
@@ -287,18 +308,18 @@ mensajería en tiempo real.
 2. Renombrarla a `[X.Y.Z] — AAAA-MM-DD`.
 3. Verificar en local:
    ```bash
-   npm run verify   # lint + pruebas + build
+   npm run verify   # lint, pruebas, base de datos y build
    ```
-4. Confirmar, etiquetar y publicar:
+4. Confirmar el cambio e integrarlo a `master` con un pull request.
+5. Con `master` ya integrado, etiquetar y publicar la etiqueta:
    ```bash
-   git commit -am "chore(release): vX.Y.Z"
+   git switch master && git pull
    git tag -a vX.Y.Z -m "vX.Y.Z"
-   git push origin master --follow-tags
+   git push origin vX.Y.Z
    ```
 
-El workflow `.github/workflows/release.yml` valida de nuevo lint, pruebas y build, y
-publica la release en GitHub tomando las notas de la sección correspondiente de este
-archivo.
+El workflow `.github/workflows/release.yml` repite todas las revisiones y publica la versión en
+GitHub, con las notas de su sección en este archivo.
 
 ### Criterio de versionado
 

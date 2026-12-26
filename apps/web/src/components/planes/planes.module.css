@@ -1,0 +1,49 @@
+.ancha { max-width: 1060px; }
+.ancha :is(h2, h3) { color: var(--texto); }
+
+.ciclo { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 22px 0 18px; border: 0; color: var(--texto); font-size: 0.95rem; }
+.ciclo label { display: flex; align-items: center; gap: 9px; min-height: 36px; cursor: pointer; }
+.ciclo input { width: 19px; height: 19px; accent-color: var(--azul-vivo); }
+.ciclo span { padding: 2px 9px; background: rgba(16, 185, 129, 0.16); border-radius: 999px; color: var(--verde-texto); font-size: 0.78rem; font-weight: 700; }
+
+.planes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 20px; }
+.plan { display: flex; flex-direction: column; max-width: 520px; padding: 24px; background: var(--superficie); border: 1px solid var(--linea); border-radius: 18px; color: var(--texto-2); }
+.destacado { border-color: var(--azul-vivo); }
+.plan h2 { font-size: 1.2rem; }
+.plan h2 i { margin-right: 6px; color: var(--azul-claro); }
+.lema { margin-top: 4px; color: var(--texto-3); font-size: 0.9rem; }
+.precio { margin-top: 18px; color: var(--texto-3); }
+.precio strong { color: var(--ambar); font-size: 2rem; letter-spacing: -0.02em; }
+.equivale { min-height: 1.5em; margin-bottom: 14px; color: var(--texto-3); font-size: 0.82rem; }
+.beneficios { display: grid; gap: 11px; margin-top: 22px; list-style: none; font-size: 0.92rem; line-height: 1.45; }
+.beneficios li { display: flex; gap: 10px; }
+.beneficios i { width: 16px; margin-top: 3px; color: var(--verde); text-align: center; }
+.beneficios strong { color: var(--texto); }
+.pronto { color: var(--texto-3); }
+.pronto i { color: var(--texto-3); }
+.pronto em { margin-left: 4px; color: var(--ambar-texto); font-size: 0.8rem; font-style: normal; font-weight: 700; white-space: nowrap; }
+
+.niveles { margin-top: 26px; color: var(--texto-2); line-height: 1.6; }
+.niveles i { color: var(--ambar); }
+.niveles a { color: var(--azul-texto); text-decoration: underline; }
+
+.calculadora { margin-top: 44px; padding: 26px 24px; background: var(--superficie); border: 1px solid var(--linea); border-radius: 18px; }
+.controles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 32px; margin: 20px 0 24px; }
+.tablaCaja { overflow-x: auto; }
+.calculadora table { width: 100%; border-collapse: collapse; color: var(--texto-2); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.calculadora :is(th, td) { padding: 11px 10px; border-bottom: 1px solid var(--linea); text-align: right; white-space: nowrap; }
+.calculadora :is(th, td):first-child { text-align: left; white-space: normal; }
+.calculadora thead th { color: var(--texto-3); font-size: 0.8rem; font-weight: 600; }
+.mejor { background: rgba(37, 99, 235, 0.16); }
+.mejor :is(th, td) { color: var(--texto); font-weight: 700; }
+.mejor td:last-child { color: var(--verde-texto); }
+.veredicto { margin-top: 18px; color: var(--texto); }
+
+.preguntas { max-width: 760px; margin-top: 48px; }
+.preguntas h2 { margin-bottom: 10px; }
+
+@media (max-width: 480px) {
+  .plan, .calculadora { padding: 20px 16px; }
+  .calculadora table { font-size: 0.82rem; }
+  .calculadora :is(th, td) { padding-inline: 5px; }
+}

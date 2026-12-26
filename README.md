@@ -1,190 +1,71 @@
 # Parkings Together
 
-**Plataforma de Optimización de Movilidad Urbana y Gestión Inteligente de Estacionamientos**
+Estacionamientos entre particulares en Chile. Quien tiene una plaza la publica y la arrienda por
+minuto, hora o día; quien maneja la encuentra en el mapa, la reserva, la paga y muestra un código al
+llegar.
 
-Sistema peer-to-peer que conecta conductores con propietarios de estacionamientos mediante geolocalización en tiempo real. Los conductores encuentran plazas disponibles, hacen reservas y pagan desde la app. Los arrendadores gestionan sus espacios y reciben reservas al instante.
+En producción: **https://parkings-web.vercel.app**. Webpay está en modo de prueba: no se cobra
+dinero real.
 
----
+| Como conductor | Como anfitrión |
+| --- | --- |
+| Busca por dirección, comuna o cercanía | Publica con dirección, fotos y tarifas |
+| Compara lo que cuesta su estadía completa | Ve qué recibiría antes de publicar |
+| Reserva plaza y horario, y paga con Webpay o en efectivo | Confirma reservas y registra la llegada y el cobro |
+| Mueve o cancela, sabiendo antes qué se le devuelve | Revisa sus ingresos por mes y los descarga |
 
-## Estructura del Monorepo (Turborepo)
+Una misma cuenta sirve para las dos cosas, y conductor y anfitrión pueden escribirse.
 
-```
-Parkings-Together/
-├── apps/
-│   ├── web/           ← Next.js 16 — Frontend PWA + BFF
-│   ├── ms-mapas/      ← Microservicio de mapas (puerto 3002)
-│   ├── ms-reservas/   ← Microservicio de reservas (puerto 3003)
-│   └── auth/          ← Microservicio de autenticación (puerto 3001)
-└── packages/
-    └── supabase-db/   ← Paquete compartido: cliente Supabase (Singleton)
-```
+## Empezar
 
----
-
-## Arquitectura del Sistema
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        CLIENTE (Browser)                         │
-│              PWA Next.js — Leaflet Map — Supabase Auth          │
-└──────────────────────────┬──────────────────────────────────────┘
-                           │ HTTP (same-origin)
-┌──────────────────────────▼──────────────────────────────────────┐
-│                    BFF — apps/web/app/api/                       │
-│   /api/mapas    /api/reservas    /api/pagos    /api/favoritos    │
-│                  (JWT injection + orchestration)                  │
-└──────┬──────────────────┬──────────────────────┬────────────────┘
-       │                  │                      │
-┌──────▼──────┐  ┌────────▼────────┐  ┌──────────▼──────────────┐
-│  ms-mapas   │  │  ms-reservas    │  │        auth              │
-│  port:3002  │  │   port:3003     │  │      port:3001           │
-│ MVC+Repo    │  │  Saga+CQRS+Repo │  │   MVC+Repository         │
-└──────┬──────┘  └────────┬────────┘  └──────────┬──────────────┘
-       │                  │                       │
-       └──────────────────┴───────────────────────┘
-                          │
-              ┌───────────▼───────────┐
-              │  Supabase (PostgreSQL) │
-              │  PostGIS + Realtime    │
-              └───────────────────────┘
-```
-
----
-
-## Patrones de Diseño Implementados
-
-| Patrón            | Categoría    | Ubicación                                          |
-|-------------------|--------------|-----------------------------------------------------|
-| Repository        | Arquitectural | `apps/*/repositories/*.repository.js`              |
-| Service Layer     | Arquitectural | `apps/*/services/*.service.js`                     |
-| Controller (MVC)  | Arquitectural | `apps/ms-mapas/src/controllers/`, `apps/auth/src/` |
-| Saga + CQRS       | Comportamental | `apps/ms-reservas/.../services/reserva.service.js` |
-| Observer          | Comportamental | `apps/web/src/components/Navbar.js`                |
-| Strategy          | Comportamental | `apps/web/src/lib/payments.js`                     |
-| Singleton         | Creacional    | `packages/supabase-db/index.js`                    |
-| Facade            | Estructural   | `apps/web/src/lib/api.js`                          |
-| BFF               | Arquitectural | `apps/web/app/api/`                                |
-
-Ver documentación completa: [`docs/PATRONES_DISEÑO.md`](docs/PATRONES_DISEÑO.md)
-
----
-
-## Características Principales
-
-- **Semaforo de Ocupación en Tiempo Real:** Verde/Amarillo/Rojo impulsado por Supabase Realtime (WebSockets).
-- **Reservas con Saga:** Transacciones compensatorias para garantizar consistencia entre reservas y ocupación.
-- **Pagos Multi-Proveedor:** Mock (desarrollo), Efectivo y Webpay (Transbank) mediante Strategy Pattern.
-- **Mapa Interactivo:** Leaflet.js con marcadores geolocalizados y filtros avanzados.
-- **Modelo P2P:** Conductores y arrendadores con roles y dashboards independientes.
-- **Autenticación Centralizada:** JWT con Supabase Auth y RLS (Row Level Security) en PostgreSQL.
-
----
-
-## Instalación y Configuración
-
-### Prerequisitos
-- Node.js 18+
-- npm 9+
-
-### Instalación
+Necesitas Node 22.12 o superior y un proyecto propio de Supabase. No desarrolles con las claves de
+producción: [`sql/README.md`](sql/README.md) explica cómo crear una base igual en unos minutos.
 
 ```bash
 git clone https://github.com/jeffplop/Parkings-Together.git
 cd Parkings-Together
 npm install
+cp apps/web/.env.example apps/web/.env.local   # completa las claves de tu proyecto
+npm run dev -w web                             # http://localhost:3000
 ```
 
-### Variables de Entorno
+## Qué hay en cada carpeta
 
-Cada app requiere su propio `.env.local`. Plantilla base para todas:
+| Carpeta | Contenido |
+| --- | --- |
+| [`apps/web`](apps/web/README.md) | La aplicación: páginas, API y pagos. Es lo único que se publica |
+| [`sql`](sql/README.md) | El esquema de la base, sus reglas y sus pruebas |
+| `packages/supabase-db` | El cliente de Supabase que comparten las aplicaciones |
+| [`docs`](docs) | Decisiones y guías. El índice está más abajo |
+| `apps/ms-mapas`, `apps/ms-reservas`, `apps/auth` | Microservicios de demostración, hechos para un ramo. La web no los usa y no están publicados |
+| `ENTREGA_PARCIAL3`, `INFORME_*.md`, `repositorios.txt` | Entregas académicas. Describen el proyecto en su momento |
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-anon-key
-SUPABASE_SERVICE_ROLE_KEY=tu-service-role-key
-```
+## Comandos
 
-### Ejecutar todo el monorepo
+Desde la raíz:
 
-```bash
-# Todos los servicios en paralelo (Turborepo)
-npm run dev
-```
+| Comando | Qué hace |
+| --- | --- |
+| `npm run dev -w web` | Levanta la aplicación en desarrollo |
+| `npm run lint` | Revisa el código. Se exigen 0 errores |
+| `npm test` | Pruebas de lógica y de la API, con la base y Transbank en memoria |
+| `npm run test:sql` | Ejecuta las migraciones en un PostgreSQL local y prueba los permisos |
+| `npm run test:e2e -w web` | Compila y recorre el sitio en Chrome: flujos, accesibilidad y CSP |
+| `npm run build` | Compila todo |
 
-### Ejecutar servicios individuales
+GitHub Actions corre lo mismo en cada pull request. Un merge a `master` publica en Vercel.
 
-```bash
-# Frontend + BFF (puerto 3000)
-cd apps/web && npm run dev
+## Documentación
 
-# Microservicio de mapas (puerto 3002)
-cd apps/ms-mapas && npm run dev
+| Para | Lee |
+| --- | --- |
+| Entender la aplicación y cambiarla | [`apps/web/README.md`](apps/web/README.md) |
+| Publicar, aplicar migraciones, rotar claves o resolver un problema | [`docs/OPERACION.md`](docs/OPERACION.md) |
+| Saber qué falta para cobrar dinero real | [`docs/OPERACION.md`](docs/OPERACION.md#antes-de-cobrar-dinero-real) |
+| Las reglas de reservas y pagos | [`docs/RESERVAS-PRO.md`](docs/RESERVAS-PRO.md) y [`docs/PAGOS.md`](docs/PAGOS.md) |
+| La seguridad y cómo avisar de una falla | [`SECURITY.md`](SECURITY.md) |
+| Por qué se decidió algo | [`docs/adr`](docs/adr) |
+| La API | `/api-docs` en el sitio, o [`apps/web/public/openapi.yaml`](apps/web/public/openapi.yaml) |
+| Qué cambió | [`CHANGELOG.md`](CHANGELOG.md) |
 
-# Microservicio de reservas (puerto 3003)
-cd apps/ms-reservas && npm run dev
-
-# Microservicio de autenticación (puerto 3001)
-cd apps/auth && npm run dev
-```
-
----
-
-## Tests
-
-```bash
-# Tests del BFF/frontend (62 tests)
-cd apps/web && npm test
-
-# Tests del microservicio de reservas (Saga/CQRS)
-cd apps/ms-reservas && npm test
-```
-
----
-
-## Stack Tecnológico
-
-| Tecnología     | Uso                                                  |
-|----------------|------------------------------------------------------|
-| Next.js 16     | Frontend PWA + BFF (API Routes)                      |
-| React 19       | UI reactiva con hooks                                |
-| Supabase       | PostgreSQL + Auth + Realtime (WebSockets) + PostGIS  |
-| Leaflet.js     | Mapas interactivos con geolocalización               |
-| TailwindCSS    | Estilos utilitarios                                  |
-| Turborepo      | Gestión del monorepo con caché de builds             |
-| Vercel         | Despliegue + CI/CD automático                        |
-| Jest           | Framework de tests unitarios                         |
-
----
-
-## Despliegue
-
-- **URL producción:** https://parkings-web.vercel.app
-- **Plataforma:** Vercel (deploy automático desde `master`)
-- **Base de datos:** Supabase (PostgreSQL 17 con PostGIS)
-- **CI/CD:** GitHub Actions + Vercel webhooks
-
----
-
-## READMEs por Componente
-
-- [`apps/web/README.md`](apps/web/README.md) — Frontend PWA + BFF
-- [`apps/ms-mapas/README.md`](apps/ms-mapas/README.md) — Microservicio de Mapas
-- [`apps/ms-reservas/README.md`](apps/ms-reservas/README.md) — Microservicio de Reservas
-- [`apps/auth/README.md`](apps/auth/README.md) — Microservicio de Autenticación
-
-## Documentación Técnica
-
-- [`docs/PATRONES_DISEÑO.md`](docs/PATRONES_DISEÑO.md) — Patrones de diseño implementados
-- [`docs/ESTRATEGIA_BRANCHING.md`](docs/ESTRATEGIA_BRANCHING.md) — Estrategia de branching y flujo de trabajo
-- [`repositorios.txt`](repositorios.txt) — URLs de todos los componentes
-- [`docs/TECHNICAL_DOCUMENTATION.md`](docs/TECHNICAL_DOCUMENTATION.md) — Documentación técnica detallada
-- [`docs/UNIT_TESTS.md`](docs/UNIT_TESTS.md) — Documentación de tests unitarios
-
----
-
-## Branching
-
-- **Rama de producción:** `master`
-- **Rama de desarrollo:** `claude/inspiring-rubin-WVJbv`
-- **PRs:** 13+ pull requests documentados
-- Ver: [`docs/ESTRATEGIA_BRANCHING.md`](docs/ESTRATEGIA_BRANCHING.md)
+Los demás archivos de `docs` son historia del proyecto y lo dicen al comienzo.

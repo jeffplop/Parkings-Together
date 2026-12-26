@@ -1,6 +1,6 @@
 -- supabase_schema.sql
--- Esquema COMPLETO de producción — incluye todas las migraciones (004–008).
--- Este archivo es de referencia documental; para aplicar cambios usar sql/APLICAR_TODO.sql.
+-- HISTÓRICO: el esquema según la documentación de junio de 2026. Le faltan tablas.
+-- El de producción está en sql/000_esquema_base.sql, y sql/README.md explica cómo usarlo.
 -- Última actualización: 2026-06-03
 
 -- ============================================================================

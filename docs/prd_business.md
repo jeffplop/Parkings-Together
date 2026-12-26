@@ -1,5 +1,7 @@
 # Product Requirements Document (PRD)
 
+> **Documento histórico**, de mayo de 2026. Describe el proyecto como era entonces. Lo vigente está en [`README.md`](../README.md).
+
 ## Visión del Producto
 Transformar los estacionamientos subutilizados en recursos de infraestructura compartida, disminuyendo el tráfico por búsqueda de estacionamiento en la ciudad y promoviendo la accesibilidad a personas con movilidad reducida (PMR).
 

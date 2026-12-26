@@ -1,131 +1,671 @@
 {
   "info": {
-    "name": "Parkings Together — API REST",
-    "description": "Colección Postman de los endpoints de Parkings Together (BFF + microservicios). Define las variables {{bff}}, {{auth}}, {{mapas}}, {{reservas}} y {{token}} en el entorno.",
+    "name": "Parkings Together",
+    "description": "La API del sitio y, al final, los microservicios de demostración. Completa las variables de la colección y ejecuta «Ingresar» primero.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "bff", "value": "http://localhost:3000" },
-    { "key": "auth", "value": "http://localhost:3001" },
-    { "key": "mapas", "value": "http://localhost:3002" },
-    { "key": "reservas", "value": "http://localhost:3003" },
-    { "key": "token", "value": "PEGAR_ACCESS_TOKEN_AQUI" }
+    {
+      "key": "web",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "supabase_url",
+      "value": ""
+    },
+    {
+      "key": "clave_publica",
+      "value": ""
+    },
+    {
+      "key": "correo",
+      "value": ""
+    },
+    {
+      "key": "clave",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "lugar",
+      "value": "1"
+    },
+    {
+      "key": "reserva",
+      "value": ""
+    },
+    {
+      "key": "inicio",
+      "value": ""
+    },
+    {
+      "key": "fin",
+      "value": ""
+    },
+    {
+      "key": "auth",
+      "value": "http://localhost:3001"
+    },
+    {
+      "key": "mapas",
+      "value": "http://localhost:3002"
+    },
+    {
+      "key": "reservas",
+      "value": "http://localhost:3003"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Un horario de mañana, de dos horas, para las reservas.",
+          "const manana = Date.now() + 24 * 3600 * 1000;",
+          "pm.collectionVariables.set('inicio', new Date(manana).toISOString());",
+          "pm.collectionVariables.set('fin', new Date(manana + 2 * 3600 * 1000).toISOString());"
+        ]
+      }
+    }
   ],
   "item": [
     {
-      "name": "Autenticación",
+      "name": "Cuenta",
       "item": [
         {
-          "name": "Registro",
+          "name": "Ingresar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { access_token } = pm.response.json();",
+                  "if (access_token) pm.collectionVariables.set('token', access_token);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": { "raw": "{{auth}}/api/v1/auth/register", "host": ["{{auth}}"], "path": ["api","v1","auth","register"] },
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"anfitrion@example.com\",\n  \"password\": \"secret123\",\n  \"nombre\": \"María Pérez\",\n  \"rol\": \"anfitrion\"\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "apikey",
+                "value": "{{clave_publica}}"
+              }
+            ],
+            "url": {
+              "raw": "{{supabase_url}}/auth/v1/token?grant_type=password",
+              "host": [
+                "{{supabase_url}}"
+              ],
+              "path": [
+                "auth",
+                "v1",
+                "token"
+              ],
+              "query": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{correo}}\",\n  \"password\": \"{{clave}}\"\n}"
+            }
           }
         },
         {
-          "name": "Login",
+          "name": "Avisos",
           "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": { "raw": "{{auth}}/api/v1/auth/login", "host": ["{{auth}}"], "path": ["api","v1","auth","login"] },
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"anfitrion@example.com\",\n  \"password\": \"secret123\"\n}" }
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/avisos",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "avisos"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mis datos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/cuenta",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "cuenta"
+              ]
+            }
           }
         }
       ]
     },
     {
-      "name": "BFF · Mapas",
+      "name": "Lugares",
       "item": [
         {
-          "name": "Listar / buscar estacionamientos",
-          "request": { "method": "GET", "url": { "raw": "{{bff}}/api/mapas/search?lat=-33.4489&lng=-70.6693&radius=5", "host": ["{{bff}}"], "path": ["api","mapas","search"], "query": [{ "key": "lat", "value": "-33.4489" }, { "key": "lng", "value": "-70.6693" }, { "key": "radius", "value": "5" }] } }
+          "name": "Buscar cerca de un punto",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{web}}/api/mapas/search?lat=-33.4489&lng=-70.6693&radius=5",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "mapas",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "-33.4489"
+                },
+                {
+                  "key": "lng",
+                  "value": "-70.6693"
+                },
+                {
+                  "key": "radius",
+                  "value": "5"
+                }
+              ]
+            }
+          }
         },
         {
-          "name": "Crear estacionamiento",
+          "name": "Publicar",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": { "raw": "{{bff}}/api/mapas/search", "host": ["{{bff}}"], "path": ["api","mapas","search"] },
-            "body": { "mode": "raw", "raw": "{\n  \"nombre\": \"Estacionamiento Centro\",\n  \"arrendador\": \"María Pérez\",\n  \"lat\": -33.4489,\n  \"lng\": -70.6693,\n  \"totalSpots\": 10,\n  \"esPmr\": false,\n  \"precioHora\": 1500,\n  \"comuna\": \"Santiago\",\n  \"direccion\": \"Av. Siempre Viva 123\"\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/mapas/search",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "mapas",
+                "search"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Plaza de prueba\",\n  \"lat\": -33.4489,\n  \"lng\": -70.6693,\n  \"direccion\": \"Calle Falsa 123\",\n  \"comuna\": \"Santiago\",\n  \"totalSpots\": 2,\n  \"precioHora\": 1500\n}"
+            }
           }
         },
         {
-          "name": "Actualizar ocupación",
+          "name": "Editar",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": { "raw": "{{bff}}/api/mapas/search", "host": ["{{bff}}"], "path": ["api","mapas","search"] },
-            "body": { "mode": "raw", "raw": "{\n  \"id\": \"1a2b3c4d-0000-4f00-8a00-111122223333\",\n  \"occupied_spots\": 4\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/mapas/search",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "mapas",
+                "search"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{lugar}}\",\n  \"action\": \"updateFull\",\n  \"precioHora\": 1800\n}"
+            }
           }
         },
         {
-          "name": "Publicar / despublicar (toggleActivo)",
+          "name": "Informar plazas ocupadas",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": { "raw": "{{bff}}/api/mapas/search", "host": ["{{bff}}"], "path": ["api","mapas","search"] },
-            "body": { "mode": "raw", "raw": "{\n  \"id\": \"1a2b3c4d-0000-4f00-8a00-111122223333\",\n  \"action\": \"toggleActivo\"\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/mapas/search",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "mapas",
+                "search"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{lugar}}\",\n  \"occupied_spots\": 1\n}"
+            }
           }
         },
         {
-          "name": "Editar estacionamiento (updateFull)",
+          "name": "Publicar o desactivar",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": { "raw": "{{bff}}/api/mapas/search", "host": ["{{bff}}"], "path": ["api","mapas","search"] },
-            "body": { "mode": "raw", "raw": "{\n  \"id\": \"1a2b3c4d-0000-4f00-8a00-111122223333\",\n  \"action\": \"updateFull\",\n  \"nombre\": \"Estacionamiento Centro 2\",\n  \"precioHora\": 1800,\n  \"esPmr\": true\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/mapas/search",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "mapas",
+                "search"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{lugar}}\",\n  \"action\": \"toggleActivo\"\n}"
+            }
           }
         },
         {
-          "name": "Eliminar estacionamientos",
+          "name": "Eliminar",
           "request": {
             "method": "DELETE",
-            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": { "raw": "{{bff}}/api/mapas/search", "host": ["{{bff}}"], "path": ["api","mapas","search"] },
-            "body": { "mode": "raw", "raw": "{\n  \"ids\": [\"1a2b3c4d-0000-4f00-8a00-111122223333\"]\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/mapas/search",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "mapas",
+                "search"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{lugar}}\"\n  ]\n}"
+            }
           }
         }
       ]
     },
     {
-      "name": "BFF · Reservas",
+      "name": "Reservas",
       "item": [
         {
-          "name": "Verificar disponibilidad",
-          "request": { "method": "GET", "url": { "raw": "{{bff}}/api/reservas/reserve?parkingId=1a2b3c4d-0000-4f00-8a00-111122223333", "host": ["{{bff}}"], "path": ["api","reservas","reserve"], "query": [{ "key": "parkingId", "value": "1a2b3c4d-0000-4f00-8a00-111122223333" }] } }
-        },
-        {
-          "name": "Crear reserva instantánea (atómica)",
+          "name": "Plazas libres",
           "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": { "raw": "{{bff}}/api/reservas/reserve", "host": ["{{bff}}"], "path": ["api","reservas","reserve"] },
-            "body": { "mode": "raw", "raw": "{\n  \"parking_id\": \"1a2b3c4d-0000-4f00-8a00-111122223333\",\n  \"user_id\": \"8f1c2e3a-0000-4a11-9b22-aabbccddeeff\"\n}" }
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{web}}/api/reservas/plazas?parkingId={{lugar}}&inicio={{inicio}}&fin={{fin}}",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "reservas",
+                "plazas"
+              ],
+              "query": [
+                {
+                  "key": "parkingId",
+                  "value": "{{lugar}}"
+                },
+                {
+                  "key": "inicio",
+                  "value": "{{inicio}}"
+                },
+                {
+                  "key": "fin",
+                  "value": "{{fin}}"
+                }
+              ]
+            }
           }
         },
         {
-          "name": "Crear reserva PRO (con horario)",
+          "name": "Reservar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { reserva } = pm.response.json();",
+                  "if (reserva) pm.collectionVariables.set('reserva', reserva.id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": { "raw": "{{bff}}/api/reservas/reserve", "host": ["{{bff}}"], "path": ["api","reservas","reserve"] },
-            "body": { "mode": "raw", "raw": "{\n  \"parking_id\": \"1a2b3c4d-0000-4f00-8a00-111122223333\",\n  \"user_id\": \"8f1c2e3a-0000-4a11-9b22-aabbccddeeff\",\n  \"fecha_inicio\": \"2026-06-15T10:00:00Z\",\n  \"fecha_fin\": \"2026-06-15T12:00:00Z\",\n  \"spot_label\": \"A-12\"\n}" }
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/reservas/reserve",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "reservas",
+                "reserve"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parking_id\": \"{{lugar}}\",\n  \"fecha_inicio\": \"{{inicio}}\",\n  \"fecha_fin\": \"{{fin}}\",\n  \"patente\": \"ABCD12\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Pagar en efectivo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/pagos",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "pagos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reserva_id\": \"{{reserva}}\",\n  \"provider\": \"efectivo\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Mis reservas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/reservas/manage?scope=conductor",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "reservas",
+                "manage"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "conductor"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reservas recibidas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/reservas/manage?scope=arrendador",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "reservas",
+                "manage"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "arrendador"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Confirmar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/reservas/manage",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "reservas",
+                "manage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"confirmar\",\n  \"reserva_id\": \"{{reserva}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Cancelar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{web}}/api/reservas/manage",
+              "host": [
+                "{{web}}"
+              ],
+              "path": [
+                "api",
+                "reservas",
+                "manage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"cancelar\",\n  \"reserva_id\": \"{{reserva}}\"\n}"
+            }
           }
         }
       ]
     },
     {
-      "name": "MS Mapas (3002)",
+      "name": "Microservicios de demostración",
       "item": [
-        { "name": "GET search", "request": { "method": "GET", "url": { "raw": "{{mapas}}/api/v1/search", "host": ["{{mapas}}"], "path": ["api","v1","search"] } } }
-      ]
-    },
-    {
-      "name": "MS Reservas (3003)",
-      "item": [
-        { "name": "GET reserve (disponibilidad)", "request": { "method": "GET", "url": { "raw": "{{reservas}}/api/v1/reserve?parkingId=1a2b3c4d-0000-4f00-8a00-111122223333", "host": ["{{reservas}}"], "path": ["api","v1","reserve"], "query": [{ "key": "parkingId", "value": "1a2b3c4d-0000-4f00-8a00-111122223333" }] } } }
+        {
+          "name": "auth: ingresar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{auth}}/api/v1/auth/login",
+              "host": [
+                "{{auth}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{correo}}\",\n  \"password\": \"{{clave}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "ms-mapas: listar",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mapas}}/api/v1/search",
+              "host": [
+                "{{mapas}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "search"
+              ]
+            }
+          }
+        },
+        {
+          "name": "ms-reservas: cupos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{reservas}}/api/v1/reserve?parkingId={{lugar}}",
+              "host": [
+                "{{reservas}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reserve"
+              ],
+              "query": [
+                {
+                  "key": "parkingId",
+                  "value": "{{lugar}}"
+                }
+              ]
+            }
+          }
+        }
       ]
     }
   ]
