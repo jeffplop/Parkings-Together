@@ -28,17 +28,17 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@babel/core": "7.29.7",
-    "@babel/preset-env": "^7.29.7",
+    "@babel/core": "7.29.21",
+    "@babel/preset-env": "^7.29.20",
     "@electric-sql/pglite": "0.6.4",
     "@electric-sql/pglite-postgis": "0.3.4",
     "@playwright/test": "1.66.1",
-    "babel-jest": "^30.5.0",
+    "babel-jest": "^30.5.2",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
-    "jest": "^30.5.0",
+    "jest": "^30.5.2",
     "next": "16.5.3",
-    "turbo": "2.10.12"
+    "turbo": "2.11.17"
   },
   "engines": {
     "node": ">=22.12.0"
