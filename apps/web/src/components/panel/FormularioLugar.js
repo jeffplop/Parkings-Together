@@ -33,6 +33,11 @@ export default function FormularioLugar({ usuario, plan, lugar }) {
   const [ocupado, setOcupado] = useState(false);
   const { feePct } = splitAmount(0, plan);
 
+  function ubicar(cambio) {
+    setUbicacion(cambio);
+    setErrores((previos) => ({ ...previos, direccion: undefined, punto: undefined }));
+  }
+
   async function guardar(e) {
     e.preventDefault();
     const formulario = e.currentTarget;
@@ -79,7 +84,7 @@ export default function FormularioLugar({ usuario, plan, lugar }) {
 
       <section>
         <h2>¿Dónde está?</h2>
-        <Ubicacion valor={ubicacion} onCambio={setUbicacion} errores={errores} />
+        <Ubicacion valor={ubicacion} onCambio={ubicar} errores={errores} />
       </section>
 
       <section>

@@ -161,7 +161,7 @@ export default function Mapa({ centro = null, ubicacion = null, radio = null, lu
     const GESTOS = {
       wheel: () => true,
       dblclick: () => true,
-      touchstart: (e) => e.touches.length > 1,
+      touchend: (e) => e.touches.length + e.changedTouches.length > 1, // el mapa avisa al soltar
       keydown: (e) => e.target === caja, // en un pin, Enter lo elige
       click: (e) => Boolean(e.target.closest('.leaflet-control-zoom')),
     };

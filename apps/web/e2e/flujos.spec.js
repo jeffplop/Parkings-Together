@@ -51,6 +51,15 @@ test.describe('conductor', () => {
     await expect(page.getByText('Reserva cancelada. Se devolvieron $3.000.')).toBeVisible();
     expect(enviados(servidor, 'PATCH /api/reservas/manage')).toEqual([expect.objectContaining({ action: 'cancelar' })]);
   });
+
+  test('si cancela con un pago a medio hacer, no se le promete una devolución', async ({ page, servidor }) => {
+    servidor.api['PATCH /api/reservas/manage'] = () => ({ success: true, reserva: {}, devolucion: 'pendiente' });
+    await abrir(page, '/reservas');
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).nth(1).click(); // la que no está pagada
+    await expect(page.getByRole('dialog')).toContainText('No hay ningún cobro hecho');
+    await page.getByRole('button', { name: 'Sí, cancelar' }).click();
+    await expect(page.getByText('Había un pago con tarjeta en curso: si se alcanzó a cobrar, se devuelve.')).toBeVisible();
+  });
 });
 
 test.describe('conductor', () => {
@@ -89,6 +98,32 @@ test.describe('conductor', () => {
     await page.getByLabel('¿A dónde vas?').fill('Los Leones 200');
     await page.keyboard.press('Enter');
     await expect(buscarAqui).toHaveCount(0);
+
+    await expect(async () => { // sin moverse, pero viendo mucho más de lo que se buscó
+      await page.getByRole('button', { name: 'Alejar' }).click();
+      await expect(buscarAqui).toBeVisible({ timeout: 400 });
+    }).toPass({ timeout: 10_000 });
+    await buscarAqui.click();
+    await expect(buscarAqui).toHaveCount(0);
+  });
+
+  test('con dos dedos también puede buscar ahí, aunque se tome su tiempo', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'es un gesto del teléfono');
+    await abrir(page, '/mapa');
+    const mapa = page.getByRole('region', { name: 'Mapa de estacionamientos' });
+    await expect(mapa.getByText(/Casa con patio techado/)).toBeAttached();
+    const { x, y, width, height } = await mapa.boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const dedos = (type, separacion) => cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: separacion ? [-1, 1].map((lado, id) => ({ id, x: x + width / 2 + lado * separacion, y: y + height / 2 })) : [],
+    });
+    await dedos('touchStart', 140);
+    for (const separacion of [110, 80, 60, 45]) await dedos('touchMove', separacion);
+    await page.waitForTimeout(1300); // más de lo que dura un gesto en Map.js
+    await expect(page.getByRole('button', { name: 'Buscar en esta zona' })).toHaveCount(0);
+    await dedos('touchEnd');
+    await expect(page.getByRole('button', { name: 'Buscar en esta zona' })).toBeVisible();
   });
 
   test.describe('desde otro país', () => {
@@ -127,6 +162,7 @@ test.describe('anfitrión', () => {
     await page.getByLabel('Dirección').fill('Los Leones 200');
     await page.getByRole('button', { name: 'Ubicar en el mapa' }).click();
     await expect(page.getByLabel('Comuna')).toHaveValue('Providencia');
+    await expect(page.getByText('Falta marcar la ubicación en el mapa.')).toHaveCount(0);
     await page.getByLabel('Nombre').fill('Patio de Ana');
     await page.getByLabel('Plazas', { exact: true }).fill('2');
     await page.getByRole('button', { name: 'Sugerir precio' }).click();

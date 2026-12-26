@@ -124,7 +124,11 @@ export default function MapaCliente() {
 
   const radio = radar.nacional ? null : radar.radio;
   const mayor = RADIOS_KM.find((km) => km > radar.radio);
-  const seAlejo = vista && radar.centro && distanciaKm(vista.lat, vista.lng, radar.centro.lat, radar.centro.lng) > vista.km * 0.3;
+  // Corrió el mapa, o se alejó tanto que lo buscado es una parte chica de lo que se ve.
+  const otraZona = vista && radar.centro && (
+    distanciaKm(vista.lat, vista.lng, radar.centro.lat, radar.centro.lng) > vista.km * 0.3
+    || (radio && radio < RADIOS_KM.at(-1) && vista.km > radio * 3)
+  );
 
   return (
     <div className={`pantalla-completa ${s.pagina}`}>
@@ -177,7 +181,7 @@ export default function MapaCliente() {
           onElegir={elegir}
           onMover={setVista}
         />
-        {seAlejo && (
+        {otraZona && (
           <button type="button" className={`${ui.boton} ${ui.primario} ${s.buscarAqui}`} onClick={buscarAqui}>
             <i className="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Buscar en esta zona
           </button>
