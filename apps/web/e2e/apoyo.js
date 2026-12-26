@@ -25,15 +25,17 @@ export const test = base.extend({
   sesion: [false, { option: true }],
 
   /**
-   * Está siempre activo. `api` se puede cambiar en cada prueba. `pedidos` guarda lo que la página envió a /api, y
-   * `externos`, los sitios ajenos que intentó consultar.
+   * Está siempre activo. `api` se puede cambiar en cada prueba, y `demora` atrasa todas las respuestas. `pedidos`
+   * guarda lo que la página envió a /api, y `externos`, los sitios ajenos que intentó consultar.
    */
   servidor: [async ({ context, baseURL, sesion }, usar) => {
-    const servidor = { api: { ...(sesion && API) }, pedidos: [], externos: new Set() };
+    const servidor = { api: { ...(sesion && API) }, demora: 0, pedidos: [], externos: new Set() };
+    const esperar = () => new Promise((listo) => { setTimeout(listo, servidor.demora); });
     const propio = new URL(baseURL).origin;
     if (sesion) await guardarSesion(context);
 
-    await context.route((url) => url.origin !== propio, (route) => {
+    await context.route((url) => url.origin !== propio, async (route) => {
+      await esperar();
       const pedido = route.request();
       const url = new URL(pedido.url());
       servidor.externos.add(url.host);
@@ -49,7 +51,8 @@ export const test = base.extend({
       return route.fulfill({ contentType: 'text/javascript', body: '' });
     });
 
-    await context.route((url) => url.origin === propio && url.pathname.startsWith('/api/'), (route) => {
+    await context.route((url) => url.origin === propio && url.pathname.startsWith('/api/'), async (route) => {
+      await esperar();
       const pedido = route.request();
       const url = new URL(pedido.url());
       const ruta = `${pedido.method()} ${url.pathname}`;
@@ -82,6 +85,17 @@ export async function abrir(page, ruta) {
     return Boolean(nav) && Object.keys(nav).some((k) => k.startsWith('__reactProps'));
   });
   return respuesta;
+}
+
+/** Cuánto se movió solo lo que ya estaba a la vista (CLS), y qué fue. Hasta 0,1 no molesta. */
+export async function saltos(page) {
+  const movido = await page.evaluate(() => new Promise((listo) => {
+    setTimeout(() => listo([]), 200);
+    new PerformanceObserver((lista) => listo(
+      lista.getEntries().filter((e) => !e.hadRecentInput).map((e) => ({ cuanto: e.value, que: e.sources.map((s) => s.node?.className || s.node?.nodeName) })),
+    )).observe({ type: 'layout-shift', buffered: true });
+  }));
+  return { total: movido.reduce((suma, { cuanto }) => suma + cuanto, 0), detalle: JSON.stringify(movido) };
 }
 
 export { expect };
