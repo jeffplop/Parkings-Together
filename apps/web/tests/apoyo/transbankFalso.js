@@ -9,6 +9,7 @@ export function crearTransbank() {
     status,
     json: async () => cuerpo,
     text: async () => JSON.stringify(cuerpo),
+    toJSON: () => [status, cuerpo],
   });
   const ver = (t) => ({ buy_order: t.buy_order, amount: t.amount, status: t.status, response_code: t.response_code, authorization_code: '1213' });
 
@@ -19,7 +20,7 @@ export function crearTransbank() {
     caidas: new Set(),
     /** Operaciones que Transbank alcanza a hacer, pero cuya respuesta se pierde. */
     sinRespuesta: new Set(),
-    /** Lo que pasa en otra parte antes de que Transbank haga la operación: { commit: async () => … }. */
+    /** Lo que pasa en otra parte antes de que Transbank haga la operación: { commit: async (token) => … }. */
     antes: {},
     /** Lo mismo, pero cuando ya la hizo y su respuesta viene en camino. */
     durante: {},
@@ -35,7 +36,7 @@ export function crearTransbank() {
       const operacion = extra ? 'refund' : { POST: 'create', PUT: 'commit', GET: 'status' }[method];
       llamadas.push(operacion);
       if (tbk.caidas.has(operacion)) throw new TypeError('fetch failed');
-      await tbk.antes[operacion]?.();
+      await tbk.antes[operacion]?.(token);
 
       if (operacion === 'create') {
         const datos = JSON.parse(body);

@@ -29,6 +29,11 @@ caso se devuelve todo.
 
 El efectivo se anota cuando el anfitrión lo recibe, por lo que la reserva vale en ese momento.
 
+Una persona puede pagar en una pestaña y mover la reserva en otra, justo cuando el anfitrión recibe
+el efectivo. Cada pedido guarda lo suyo y después llama a `conciliar`, que aplica siempre la misma
+regla: queda un solo pago, por lo que la reserva vale ahora, y los demás se devuelven. Si uno es en
+efectivo queda ese, porque no se puede devolver desde aquí.
+
 | `payments.status` | Significa |
 | --- | --- |
 | `pending` | Falta saber el resultado, o se paga en efectivo al llegar |
@@ -139,3 +144,4 @@ un plan gratis.
 | `apps/web/src/lib/webpay.js` | Las llamadas a Transbank |
 | `apps/web/src/lib/payments.js` | Los medios de pago disponibles |
 | `apps/web/tests/cobros.test.js` | El recorrido completo, con un Transbank falso |
+| `apps/web/tests/cruces.test.js` | Dos pedidos a la vez, en todos los órdenes en que se pueden mezclar |

@@ -44,7 +44,7 @@ versionado de [SemVer](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE`.
   privacidad, términos de uso y medición solo con permiso.
 - Mapa del sitio, `robots.txt` y `llms.txt`.
 - **Pruebas:** la base de datos en un PostgreSQL local (`npm run test:sql`), los recorridos completos y
-  la accesibilidad en Chrome (`npm run test:e2e -w web`), y 266 pruebas más de lógica y de la API.
+  la accesibilidad en Chrome (`npm run test:e2e -w web`), y más de 300 pruebas nuevas de lógica y de la API.
 - `docs/OPERACION.md`: publicar, volver atrás, cambiar claves y qué falta para cobrar de verdad.
 
 ### Cambiado

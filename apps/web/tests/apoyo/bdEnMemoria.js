@@ -14,6 +14,7 @@ const PRIVADAS = /\b(direccion|lat|lng|coordenadas|arrendador)\b|\*/;
 const ESCRITURAS = { perfiles: ['update'], vehiculos: ['insert', 'update', 'delete'], favoritos: ['insert', 'delete'] };
 const SIN_PERMISO = { data: null, error: { code: '42501', message: 'permission denied' } };
 const excepcion = (message) => ({ data: null, error: { code: 'P0001', message } });
+const horasDe = ({ fecha_inicio, fecha_fin }) => (Date.parse(fecha_fin) - Date.parse(fecha_inicio)) / 3_600_000;
 /** Solo las columnas pedidas, como la API real: si a una ruta le falta una, la prueba lo nota. */
 const elegir = (fila, columnas) => {
   const pedidas = columnas.split(',').map((c) => c.trim()).filter(Boolean);
@@ -47,6 +48,9 @@ export function crearBd(inicial = {}) {
     if (tabla === 'payments' && !bd.antesDe017 && fila.status === 'completed' && otras.some((p) => p.reserva_id === fila.reserva_id && p.status === 'completed')) {
       return { code: '23505', message: 'payments_un_completed_por_reserva' };
     }
+    if (tabla === 'reservas' && !bd.antesDe017 && fila.spot_label && ACTIVAS.includes(fila.estado) && otras.some(
+      (r) => r.estacionamiento_id === fila.estacionamiento_id && r.spot_label === fila.spot_label && ACTIVAS.includes(r.estado) && seCruzan(r, fila),
+    )) return { code: '23P01', message: 'reservas_sin_choques' };
     if (tabla === 'spot_locks' && otras.some((l) => l.estacionamiento_id === fila.estacionamiento_id && l.spot_label === fila.spot_label)) {
       return { code: '23505', message: 'spot_locks_estacionamiento_id_spot_label_key' };
     }
@@ -109,8 +113,8 @@ export function crearBd(inicial = {}) {
         }));
         return { data: structuredClone(conRelacion), error: null };
       }
-      const una = (obligatoria) => {
-        const { data, error } = ejecutar();
+      const una = async (obligatoria) => {
+        const { data, error } = await bd.paso(ejecutar);
         if (error) return { data: null, error };
         if (!data.length && obligatoria) return { data: null, error: { code: 'PGRST116', message: 'no rows' } };
         return { data: data[0] ?? null, error: null };
@@ -147,7 +151,7 @@ export function crearBd(inicial = {}) {
         single: async () => una(true),
         maybeSingle: async () => una(false),
         // Como las consultas de Supabase, se ejecuta al esperarla con await.
-        then: (bien, mal) => Promise.resolve().then(ejecutar).then(bien, mal), // NOSONAR
+        then: (bien, mal) => bd.paso(ejecutar).then(bien, mal), // NOSONAR
       };
       return consulta;
     }
@@ -195,10 +199,9 @@ export function crearBd(inicial = {}) {
         const pedida = { fecha_inicio: p_fecha_inicio, fecha_fin: p_fecha_fin };
         const cruzadas = tablas.reservas.filter((r) => r.estacionamiento_id === id && ACTIVAS.includes(r.estado) && seCruzan(r, pedida));
         if (cruzadas.length >= lugar.total_spots) return excepcion('Estacionamiento lleno para el horario solicitado');
-        const horas = (Date.parse(p_fecha_fin) - Date.parse(p_fecha_inicio)) / 3_600_000;
         const reserva = {
           id: randomUUID(), estacionamiento_id: id, conductor_id: uid, estado: 'pendiente', ...pedida,
-          precio_total: Math.round(horas * (lugar.precio_hora ?? 0)), spot_label: null, calificacion: null,
+          precio_total: Math.round(horasDe(pedida) * (lugar.precio_hora ?? 0)), spot_label: null, calificacion: null,
           created_at: new Date().toISOString(),
         };
         tablas.reservas.push(reserva);
@@ -206,16 +209,40 @@ export function crearBd(inicial = {}) {
       },
       confirmar_reserva: ({ p_reserva_id }) => transicion(p_reserva_id, ['pendiente'], 'confirmada', (r) => duenio(r.estacionamiento_id) === uid),
       completar_reserva: ({ p_reserva_id }) => transicion(p_reserva_id, ['confirmada', 'activa'], 'completada'),
-      cancelar_reserva_pro: ({ p_reserva_id }) => transicion(p_reserva_id, ACTIVAS, 'cancelada'),
+      cancelar_reserva_pro({ p_reserva_id }) {
+        if (bd.antesDe017) return transicion(p_reserva_id, ACTIVAS, 'cancelada');
+        const completos = tablas.payments.filter((p) => p.reserva_id === p_reserva_id && p.status === 'completed');
+        // Hasta que la función termina nadie ve la cancelación, y ella no ve lo que se complete.
+        return bd.paso(() => {
+          const resultado = transicion(p_reserva_id, ACTIVAS, 'cancelada');
+          const { conductor_id, fecha_inicio } = resultado.data ?? {};
+          if (resultado.data && (uid !== conductor_id || Date.now() <= Date.parse(fecha_inicio) + 15 * 60_000)) {
+            for (const p of completos) p.metadata = { ...p.metadata, devolucion_pendiente: new Date().toISOString() };
+          }
+          return resultado;
+        });
+      },
       calificar_reserva: ({ p_reserva_id, p_calificacion, p_comentario }) => {
         const r = tablas.reservas.find((x) => x.id === p_reserva_id && x.conductor_id === uid);
         if (!r) return excepcion('Reserva no encontrada');
         return { data: { ...Object.assign(r, { calificacion: p_calificacion, comentario: p_comentario }) }, error: null };
       },
-      reprogramar_reserva: ({ p_reserva_id, p_fecha_inicio, p_fecha_fin }) => {
+      async reprogramar_reserva({ p_reserva_id, p_fecha_inicio, p_fecha_fin }) {
         const r = tablas.reservas.find((x) => x.id === p_reserva_id);
         if (r?.conductor_id !== uid) return excepcion('Solo el conductor puede reprogramar su reserva');
-        return { data: { ...Object.assign(r, { fecha_inicio: p_fecha_inicio, fecha_fin: p_fecha_fin, estado: 'pendiente' }) }, error: null };
+        const pedida = { fecha_inicio: p_fecha_inicio, fecha_fin: p_fecha_fin };
+        const pagada = !bd.antesDe017 && tablas.payments.some((p) => p.reserva_id === r.id && p.status === 'completed');
+        if (pagada && horasDe(pedida) !== horasDe(r)) return excepcion('Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo');
+        // En este instante se puede completar un pago, y la función ya no lo ve.
+        return bd.paso(() => {
+          if (!['pendiente', 'confirmada'].includes(r.estado)) return excepcion('Solo se reprograman reservas pendientes o confirmadas');
+          const choque = conflicto('reservas', { ...r, ...pedida });
+          if (choque) return { data: null, error: choque };
+          const lugar = tablas.estacionamientos.find((e) => e.id === r.estacionamiento_id);
+          const sigue = pagada || (!bd.antesDe017 && !lugar.user_id);
+          Object.assign(r, pedida, { estado: sigue ? 'confirmada' : 'pendiente' }, !pagada && { precio_total: Math.round(horasDe(pedida) * lugar.precio_hora) });
+          return { data: { ...r }, error: null };
+        });
       },
     };
     function transicion(id, desde, hasta, autorizado = (r) => r.conductor_id === uid || duenio(r.estacionamiento_id) === uid) {
@@ -230,7 +257,7 @@ export function crearBd(inicial = {}) {
       from,
       async rpc(nombre, args) {
         await bd.antesDeRpc[nombre]?.();
-        return RPC[nombre](args);
+        return bd.paso(() => RPC[nombre](args));
       },
       storage: {
         from: (deposito) => ({
@@ -271,7 +298,9 @@ export function crearBd(inicial = {}) {
     alGuardar: null,
     /** Lo que alcanza a pasar justo antes de una función de la base: { reprogramar_reserva: async () => … }. */
     antesDeRpc: {},
-    /** Sin el índice que impide dos pagos completados de la misma reserva. */
+    /** Por aquí pasa cada operación: `cruces.js` la cambia para decidir cuándo ocurre. */
+    paso: async (operacion) => operacion(),
+    /** Con las funciones de antes, y sin el índice que impide dos pagos completados de una reserva. */
     antesDe017: false,
     /** Cuentas de Supabase Auth, y las que se cerraron. */
     cuentas: [],

@@ -14,7 +14,7 @@
 // cliente confiable solo se usa después, para lo que la persona no puede escribir.
 
 import { NextResponse } from 'next/server';
-import { conEstadoDePago, devolverPago, pagoVigente, recibirEfectivo, revisarSinRespuesta } from '../../../../src/lib/cobros';
+import { conEstadoDePago, conciliar, devolverPago, pagoVigente, recibirEfectivo, revisarSinRespuesta } from '../../../../src/lib/cobros';
 import { cerrarTerminadas, liberarImpagas, plazasEnHorario } from '../../../../src/lib/disponibilidad';
 import { puntoAproximado } from '../../../../src/lib/distancia';
 import { nombreCorto } from '../../../../src/lib/formato';
@@ -188,8 +188,6 @@ async function calificar({ db, bd, user, reserva_id, calificacion, comentario, r
   return resultado;
 }
 
-const YA_PAGADA = 'Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo.';
-
 async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }) {
   if (!fecha_inicio || !fecha_fin) return fallo(400, 'Reprogramar requiere fecha_inicio y fecha_fin.');
   // Corrección DEF-03: validar la ventana temporal (término posterior al
@@ -213,7 +211,7 @@ async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }
   // Lo ya pagado no cambia de precio, aunque el anfitrión haya subido la tarifa.
   const pagada = (await pagoVigente(bd, reserva_id))?.status === 'completed';
   if (pagada && duracionEnMinutos(fecha_inicio, fecha_fin) !== duracionEnMinutos(actual.fecha_inicio, actual.fecha_fin)) {
-    return fallo(409, YA_PAGADA);
+    return fallo(409, 'Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo.');
   }
 
   // Con la sesión de la persona no se ve un lugar que el anfitrión dejó de publicar.
@@ -229,31 +227,23 @@ async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }
 
   const resultado = await mover();
   if (resultado.error) return resultado;
-  const guardar = (cambios) =>
-    bd
-      .from('reservas')
-      .update(cambios)
-      .eq('id', reserva_id)
-      .in('estado', ['pendiente', 'confirmada']) // pudo cancelarse en este instante
-      .select('*')
-      .single();
-  const horas = (inicio, fin) => (Date.parse(fin) - Date.parse(inicio)) / 3_600_000;
-  const precio = pagada ? Number(actual.precio_total) : precioReserva(fecha_inicio, fecha_fin, lugar);
-  const movida = await guardar({
-    precio_total: precio,
-    duration_hours: horas(fecha_inicio, fecha_fin),
-    // La base la deja por confirmar. Si ya está pagada o no hay anfitrión, sigue confirmada.
-    ...((pagada || !lugar.user_id) && { estado: 'confirmada' }),
-  });
-  if (pagada || movida.error) return movida;
+  const { data, error } = await bd
+    .from('reservas')
+    .update({
+      precio_total: pagada ? actual.precio_total : precioReserva(fecha_inicio, fecha_fin, lugar),
+      duration_hours: (Date.parse(fecha_fin) - Date.parse(fecha_inicio)) / 3_600_000,
+      // La confirma de nuevo el anfitrión, salvo que ya esté pagada o que no haya uno.
+      estado: pagada || !lugar.user_id ? 'confirmada' : 'pendiente',
+    })
+    .eq('id', reserva_id)
+    .in('estado', ['pendiente', 'confirmada'])
+    .select('*');
+  if (error) return { error };
+  if (!data.length) return fallo(409, 'Esta reserva se canceló justo ahora.');
 
-  // El pago pudo confirmarse mientras se movía. Si pagó otro precio, vuelve a como estaba.
-  const pago = await pagoVigente(bd, reserva_id);
-  if (pago?.status !== 'completed') return movida;
-  if (Number(pago.amount) === precio) return guardar({ estado: 'confirmada' });
-  const { fecha_inicio: inicio, fecha_fin: fin, precio_total } = actual;
-  const { error } = await guardar({ fecha_inicio: inicio, fecha_fin: fin, duration_hours: horas(inicio, fin), precio_total, estado: 'confirmada' });
-  return error ? { error } : fallo(409, YA_PAGADA);
+  // Un pago que se completó mientras se movía vale solo si es por el precio nuevo.
+  const { vigente } = await conciliar(bd, reserva_id);
+  return vigente ? bd.from('reservas').select('*').eq('id', reserva_id).single() : { data: data[0] };
 }
 
 const ACCIONES = {

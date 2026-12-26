@@ -12,7 +12,7 @@ jest.mock('@parkings/supabase-db', () => {
 });
 
 import { __m } from '@parkings/supabase-db';
-import { estadoDePago } from '../src/lib/cobros.js';
+import { conciliar, estadoDePago } from '../src/lib/cobros.js';
 import { crearBd } from './apoyo/bdEnMemoria.js';
 import { crearTransbank } from './apoyo/transbankFalso.js';
 import { GET as cupos, POST as reservar } from '../app/api/reservas/reserve/route.js';
@@ -45,10 +45,10 @@ async function llamar(ruta, { como, metodo = 'POST', cuerpo, query = '' } = {}) 
 const accion = (como, cuerpo) => llamar(gestionar, { como, metodo: 'PATCH', cuerpo });
 
 /** Horario que empieza en `minutos` y dura `horas`. */
-const horario = (minutos = 60, horas = 2) => ({
-  fecha_inicio: new Date(Date.now() + minutos * MINUTO).toISOString(),
-  fecha_fin: new Date(Date.now() + (minutos + horas * 60) * MINUTO).toISOString(),
-});
+const horario = (minutos = 60, horas = 2) => {
+  const inicio = Date.now() + minutos * MINUTO;
+  return { fecha_inicio: new Date(inicio).toISOString(), fecha_fin: new Date(inicio + horas * 60 * MINUTO).toISOString() };
+};
 
 async function reservaDeAna(extra = {}) {
   const r = await llamar(reservar, { como: ANA, cuerpo: { parking_id: 1, spot_label: 'A1', ...horario(), ...extra } });
@@ -369,6 +369,15 @@ describe('pagar con Webpay', () => {
       expect(bd.tablas.payments.map((p) => [p.provider, p.status])).toEqual([['efectivo', 'completed'], ['webpay', 'refunded']]);
     });
 
+    test('queda el mismo pago aunque la base los entregue en otro orden', async () => {
+      const reserva = await reservaDeAna();
+      const quedaCon = async (ids) => {
+        bd.tablas.payments = ids.map((id) => ({ id, reserva_id: reserva.id, status: 'completed', provider: 'mock', amount: 2000, metadata: {} }));
+        return (await conciliar(bd.servicio(), reserva.id)).vigente.id;
+      };
+      expect(await quedaCon(['a', 'z'])).toBe(await quedaCon(['z', 'a']));
+    });
+
     test('cancelar devuelve todo lo que se haya cobrado', async () => {
       const reserva = await reservaDeAna();
       for (let i = 0; i < 2; i += 1) {
@@ -645,14 +654,25 @@ describe('si algo cambia mientras se paga', () => {
     expect(pagoDe()).toMatchObject({ status: 'refunded', metadata: { devolucion: 'NULLIFIED' } });
   });
 
-  test('si el pago se confirma justo mientras se alarga la reserva, queda como se pagó', async () => {
+  // Los demás órdenes en que se pueden mezclar los recorre cruces.test.js.
+  test('si el pago se confirma justo antes de que se alargue la reserva, ya no se alarga', async () => {
     const reserva = await reservaDeAna();
     const { datos } = await irAWebpay(reserva);
     bd.antesDeRpc.reprogramar_reserva = () => volver(`?token_ws=${datos.token}`);
     const alargada = await alargar(reserva);
-    expect([alargada.status, alargada.datos.error]).toEqual([409, expect.stringMatching(/ya está pagada/)]);
-    const { fecha_inicio, fecha_fin } = reserva;
-    expect(await listarDeAna()).toMatchObject({ estado: 'confirmada', pago: 'pagada', precio_total: 2000, fecha_inicio, fecha_fin });
+    expect([alargada.status, alargada.datos.error]).toEqual([400, expect.stringMatching(/ya está pagada/)]);
+    expect(await listarDeAna()).toMatchObject({ estado: 'confirmada', precio_total: 2000, pago: 'pagada' });
+  });
+
+  test('y antes de sql/017 se alarga, y ese pago se devuelve', async () => {
+    bd.antesDe017 = true;
+    const reserva = await reservaDeAna();
+    const { datos } = await irAWebpay(reserva);
+    bd.antesDeRpc.reprogramar_reserva = () => volver(`?token_ws=${datos.token}`);
+    expect((await alargar(reserva)).datos.reserva).toMatchObject({ estado: 'pendiente', precio_total: 5000 });
+    expect(pagoDe()).toMatchObject({ status: 'refunded', metadata: { motivo: 'monto_cambiado' } });
+    expect(tbk.transacciones.get(datos.token).devuelto).toBe(2000);
+    expect(await listarDeAna()).toMatchObject({ estado: 'pendiente', precio_total: 5000, pago: null });
   });
 
   test('si solo cambia la hora mientras se confirma el pago, queda movida y confirmada', async () => {
@@ -712,6 +732,12 @@ describe('quién puede pagar, y cuánto', () => {
 
   test('sin reserva no hay pago', async () => {
     expect((await llamar(pagar, { como: ANA, cuerpo: { amount: 5000 } })).status).toBe(400);
+  });
+
+  test('el pago simulado confirma la reserva, como el de verdad', async () => {
+    const reserva = await reservaDeAna();
+    expect((await llamar(pagar, { como: ANA, cuerpo: { reserva_id: reserva.id, provider: 'mock' } })).status).toBe(201);
+    expect(bd.tablas.reservas[0].estado).toBe('confirmada');
   });
 
   test('el pago simulado no existe cuando Webpay cobra de verdad', async () => {
