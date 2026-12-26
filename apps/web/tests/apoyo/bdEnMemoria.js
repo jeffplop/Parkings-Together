@@ -44,7 +44,7 @@ export function crearBd(inicial = {}) {
   /** Error que devolvería la base si se guardara `fila`, o null. */
   function conflicto(tabla, fila) {
     const otras = tablas[tabla].filter((f) => f.id !== fila.id);
-    if (tabla === 'payments' && fila.status === 'completed' && otras.some((p) => p.reserva_id === fila.reserva_id && p.status === 'completed')) {
+    if (tabla === 'payments' && !bd.antesDe017 && fila.status === 'completed' && otras.some((p) => p.reserva_id === fila.reserva_id && p.status === 'completed')) {
       return { code: '23505', message: 'payments_un_completed_por_reserva' };
     }
     if (tabla === 'spot_locks' && otras.some((l) => l.estacionamiento_id === fila.estacionamiento_id && l.spot_label === fila.spot_label)) {
@@ -73,6 +73,7 @@ export function crearBd(inicial = {}) {
       };
 
       function ejecutar() {
+        if (accion === 'update') bd.antesDeGuardar?.(tabla, valores);
         const fallaForzada = bd.fallas.find((x) => x.tabla === tabla && x.accion === accion);
         if (fallaForzada) return { data: null, error: fallaForzada.error };
 
@@ -131,6 +132,8 @@ export function crearBd(inicial = {}) {
         eq: filtrar((a, b) => a === b),
         neq: filtrar((a, b) => a !== b),
         in: filtrar((a, b) => b.includes(a)),
+        is: filtrar((a, b) => (a ?? null) === b),
+        not: (columna, _is, valor) => filtrar((a, b) => (a ?? null) !== b)(columna, valor),
         lt: filtrar((a, b) => a < b),
         gt: filtrar((a, b) => a > b),
         lte: filtrar((a, b) => a <= b),
@@ -225,7 +228,10 @@ export function crearBd(inicial = {}) {
 
     return {
       from,
-      rpc: async (nombre, args) => RPC[nombre](args),
+      async rpc(nombre, args) {
+        await bd.antesDeRpc[nombre]?.();
+        return RPC[nombre](args);
+      },
       storage: {
         from: (deposito) => ({
           list: async (carpeta, { limit = 100 } = {}) => {
@@ -260,8 +266,13 @@ export function crearBd(inicial = {}) {
     tablas,
     /** Fallas a provocar: { tabla, accion, error }. */
     fallas: [],
-    /** Lo que hace otra persona justo después de una escritura: (tabla, valores) => {}. */
+    /** Lo que hace otra persona justo antes o justo después de una escritura: (tabla, valores) => {}. */
+    antesDeGuardar: null,
     alGuardar: null,
+    /** Lo que alcanza a pasar justo antes de una función de la base: { reprogramar_reserva: async () => … }. */
+    antesDeRpc: {},
+    /** Sin el índice que impide dos pagos completados de la misma reserva. */
+    antesDe017: false,
     /** Cuentas de Supabase Auth, y las que se cerraron. */
     cuentas: [],
     cerradas: [],

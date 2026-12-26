@@ -41,26 +41,32 @@ En `metadata.motivo` queda por qué no se aceptó: `anulado`, `vencido`, `monto_
 `reserva_no_vigente`, `reserva_ya_pagada`, `reserva_cancelada` o `cerrado_antes` (otra ventana cerró
 primero ese pago). Si lo rechazó el banco no hay motivo, sino el `response_code` de Transbank.
 
+`metadata.devolucion_pendiente` marca, con su fecha, un cobro que se debe devolver. Es una decisión
+definitiva: ese pago ya no puede pagar la reserva.
+
 ## Devoluciones
 
 Al cancelar una reserva pagada con tarjeta se le pide la devolución a Transbank en el momento. Si
-Transbank no responde o la rechaza, la reserva se cancela igual, la persona ve que su devolución está
-pendiente y el pago queda marcado. Qué se devuelve en cada caso está en
-[RESERVAS-PRO.md](RESERVAS-PRO.md#cancelar).
+Transbank no responde o la rechaza, la reserva se cancela igual y el pago queda marcado. La persona ve
+que su devolución está pendiente, y se vuelve a pedir cada vez que abre sus reservas o la página de
+ese pago. Qué se devuelve en cada caso está en [RESERVAS-PRO.md](RESERVAS-PRO.md#cancelar).
 
 ### Lo que hay que revisar cada día
 
 Lo que se debe devolver:
 
 ```sql
-SELECT id, amount, status, metadata ->> 'buy_order' AS orden, metadata ->> 'devolucion_pendiente' AS desde
+SELECT id, provider, amount, metadata ->> 'buy_order' AS orden, metadata ->> 'devolucion_pendiente' AS desde
 FROM payments
 WHERE metadata ? 'devolucion_pendiente' AND status <> 'refunded'
 ORDER BY desde;
 ```
 
-Las que están en `pending` se reintentan solas cuando la persona abre sus reservas. Las que están en
-`completed` se devuelven desde el portal de Transbank. Después se marcan, con el `id` de la lista:
+- **`webpay`:** se reintentan solas, pero solo cuando la persona vuelve a entrar. Si una lleva más de
+  dos días en la lista, se busca por su orden en el portal de Transbank y se devuelve ahí.
+- **`efectivo`:** las devuelve el anfitrión en persona. Hay que confirmarlo con él.
+
+Las que se resuelven a mano se marcan, con el `id` de la lista:
 
 ```sql
 UPDATE payments SET status = 'refunded' WHERE id = '…';

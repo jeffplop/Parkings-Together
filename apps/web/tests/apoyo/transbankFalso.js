@@ -19,8 +19,12 @@ export function crearTransbank() {
     caidas: new Set(),
     /** Operaciones que Transbank alcanza a hacer, pero cuya respuesta se pierde. */
     sinRespuesta: new Set(),
-    /** Lo que pasa en otra parte mientras Transbank responde: { commit: async () => … }. */
+    /** Lo que pasa en otra parte antes de que Transbank haga la operación: { commit: async () => … }. */
+    antes: {},
+    /** Lo mismo, pero cuando ya la hizo y su respuesta viene en camino. */
     durante: {},
+    /** Pasaron 7 días: ya no informa el estado, aunque todavía devuelve. */
+    sinEstado: false,
     /** Contesta 200 a la devolución, con el código de que no se hizo. */
     rechazaDevolver: false,
     pagar(token, { rechazada = false } = {}) {
@@ -31,6 +35,7 @@ export function crearTransbank() {
       const operacion = extra ? 'refund' : { POST: 'create', PUT: 'commit', GET: 'status' }[method];
       llamadas.push(operacion);
       if (tbk.caidas.has(operacion)) throw new TypeError('fetch failed');
+      await tbk.antes[operacion]?.();
 
       if (operacion === 'create') {
         const datos = JSON.parse(body);
@@ -39,7 +44,7 @@ export function crearTransbank() {
         return responder({ token: nuevo, url: 'https://webpay3gint.transbank.cl/webpayserver/initTransaction' });
       }
       const t = transacciones.get(token);
-      if (!t) return responder({ error_message: 'Invalid token' }, 422);
+      if (!t || (operacion === 'status' && tbk.sinEstado)) return responder({ error_message: 'Invalid token' }, 422);
       if (operacion === 'commit') {
         if (t.status !== 'INITIALIZED' || !t.formulario) return responder({ error_message: 'Transaction already locked by another process' }, 422);
         Object.assign(t, t.formulario === 'aprobada' ? { status: 'AUTHORIZED', response_code: 0 } : { status: 'FAILED', response_code: -1 });

@@ -188,6 +188,8 @@ async function calificar({ db, bd, user, reserva_id, calificacion, comentario, r
   return resultado;
 }
 
+const YA_PAGADA = 'Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo.';
+
 async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }) {
   if (!fecha_inicio || !fecha_fin) return fallo(400, 'Reprogramar requiere fecha_inicio y fecha_fin.');
   // Corrección DEF-03: validar la ventana temporal (término posterior al
@@ -211,7 +213,7 @@ async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }
   // Lo ya pagado no cambia de precio, aunque el anfitrión haya subido la tarifa.
   const pagada = (await pagoVigente(bd, reserva_id))?.status === 'completed';
   if (pagada && duracionEnMinutos(fecha_inicio, fecha_fin) !== duracionEnMinutos(actual.fecha_inicio, actual.fecha_fin)) {
-    return fallo(409, 'Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo.');
+    return fallo(409, YA_PAGADA);
   }
 
   // Con la sesión de la persona no se ve un lugar que el anfitrión dejó de publicar.
@@ -227,18 +229,31 @@ async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }
 
   const resultado = await mover();
   if (resultado.error) return resultado;
-  return bd
-    .from('reservas')
-    .update({
-      precio_total: pagada ? actual.precio_total : precioReserva(fecha_inicio, fecha_fin, lugar),
-      duration_hours: (Date.parse(fecha_fin) - Date.parse(fecha_inicio)) / 3_600_000,
-      // La base la deja por confirmar. Si ya está pagada o no hay anfitrión, sigue confirmada.
-      ...((pagada || !lugar.user_id) && { estado: 'confirmada' }),
-    })
-    .eq('id', reserva_id)
-    .in('estado', ['pendiente', 'confirmada']) // pudo cancelarse en este instante
-    .select('*')
-    .single();
+  const guardar = (cambios) =>
+    bd
+      .from('reservas')
+      .update(cambios)
+      .eq('id', reserva_id)
+      .in('estado', ['pendiente', 'confirmada']) // pudo cancelarse en este instante
+      .select('*')
+      .single();
+  const horas = (inicio, fin) => (Date.parse(fin) - Date.parse(inicio)) / 3_600_000;
+  const precio = pagada ? Number(actual.precio_total) : precioReserva(fecha_inicio, fecha_fin, lugar);
+  const movida = await guardar({
+    precio_total: precio,
+    duration_hours: horas(fecha_inicio, fecha_fin),
+    // La base la deja por confirmar. Si ya está pagada o no hay anfitrión, sigue confirmada.
+    ...((pagada || !lugar.user_id) && { estado: 'confirmada' }),
+  });
+  if (pagada || movida.error) return movida;
+
+  // El pago pudo confirmarse mientras se movía. Si pagó otro precio, vuelve a como estaba.
+  const pago = await pagoVigente(bd, reserva_id);
+  if (pago?.status !== 'completed') return movida;
+  if (Number(pago.amount) === precio) return guardar({ estado: 'confirmada' });
+  const { fecha_inicio: inicio, fecha_fin: fin, precio_total } = actual;
+  const { error } = await guardar({ fecha_inicio: inicio, fecha_fin: fin, duration_hours: horas(inicio, fin), precio_total, estado: 'confirmada' });
+  return error ? { error } : fallo(409, YA_PAGADA);
 }
 
 const ACCIONES = {

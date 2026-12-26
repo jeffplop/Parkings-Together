@@ -17,10 +17,11 @@ function consecuencia({ pago, medio, precio_total, ...reserva }, recibida) {
   return recibida ? `Le devolveremos ${monto} al conductor.` : `Te devolveremos ${monto} al mismo medio de pago. Cuánto demora depende de tu banco.`;
 }
 
-function resultado(devolucion, { medio, precio_total }) {
+function resultado(devolucion, { pago, medio, precio_total }) {
   const monto = pesos(precio_total);
   if (devolucion === 'devuelta') return `Reserva cancelada. Se devolvieron ${monto}.`;
   if (devolucion !== 'pendiente') return 'Reserva cancelada.';
+  if (pago !== 'pagada') return 'Reserva cancelada. Había un pago con tarjeta en curso: si se alcanzó a cobrar, se devuelve.';
   return medio === 'efectivo'
     ? `Reserva cancelada. Los ${monto} se devuelven en persona.`
     : `Reserva cancelada. La devolución de ${monto} quedó pendiente: en Mis reservas verás cuándo se hizo.`;
