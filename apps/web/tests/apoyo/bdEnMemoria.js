@@ -15,6 +15,9 @@ const ESCRITURAS = { perfiles: ['update'], vehiculos: ['insert', 'update', 'dele
 const SIN_PERMISO = { data: null, error: { code: '42501', message: 'permission denied' } };
 const excepcion = (message) => ({ data: null, error: { code: 'P0001', message } });
 const horasDe = ({ fecha_inicio, fecha_fin }) => (Date.parse(fecha_fin) - Date.parse(fecha_inicio)) / 3_600_000;
+/** Cada cambio de una reserva le pone otra marca, como hace un disparador en la base. */
+const guardar = (tabla, fila, valores) =>
+  Object.assign(fila, valores, tabla === 'reservas' && { updated_at: new Date(Date.parse(fila.updated_at ?? '2026-01-01') + 1).toISOString() });
 /** Solo las columnas pedidas, como la API real: si a una ruta le falta una, la prueba lo nota. */
 const elegir = (fila, columnas) => {
   const pedidas = columnas.split(',').map((c) => c.trim()).filter(Boolean);
@@ -102,7 +105,7 @@ export function crearBd(inicial = {}) {
           for (const fila of filas) {
             const error = conflicto(tabla, { ...fila, ...valores });
             if (error) return { data: null, error };
-            Object.assign(fila, valores);
+            guardar(tabla, fila, valores);
           }
           if (filas.length) bd.alGuardar?.(tabla, valores);
         }
@@ -201,7 +204,7 @@ export function crearBd(inicial = {}) {
         if (cruzadas.length >= lugar.total_spots) return excepcion('Estacionamiento lleno para el horario solicitado');
         const reserva = {
           id: randomUUID(), estacionamiento_id: id, conductor_id: uid, estado: 'pendiente', ...pedida,
-          precio_total: Math.round(horasDe(pedida) * (lugar.precio_hora ?? 0)), spot_label: null, calificacion: null,
+          precio_total: Math.round(horasDe(pedida) * (lugar.precio_hora ?? 0)), spot_label: null, calificacion: null, updated_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
         };
         tablas.reservas.push(reserva);
@@ -227,30 +230,15 @@ export function crearBd(inicial = {}) {
         if (!r) return excepcion('Reserva no encontrada');
         return { data: { ...Object.assign(r, { calificacion: p_calificacion, comentario: p_comentario }) }, error: null };
       },
-      async reprogramar_reserva({ p_reserva_id, p_fecha_inicio, p_fecha_fin }) {
-        const r = tablas.reservas.find((x) => x.id === p_reserva_id);
-        if (r?.conductor_id !== uid) return excepcion('Solo el conductor puede reprogramar su reserva');
-        const pedida = { fecha_inicio: p_fecha_inicio, fecha_fin: p_fecha_fin };
-        const pagada = !bd.antesDe017 && tablas.payments.some((p) => p.reserva_id === r.id && p.status === 'completed');
-        if (pagada && horasDe(pedida) !== horasDe(r)) return excepcion('Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo');
-        // En este instante se puede completar un pago, y la función ya no lo ve.
-        return bd.paso(() => {
-          if (!['pendiente', 'confirmada'].includes(r.estado)) return excepcion('Solo se reprograman reservas pendientes o confirmadas');
-          const choque = conflicto('reservas', { ...r, ...pedida });
-          if (choque) return { data: null, error: choque };
-          const lugar = tablas.estacionamientos.find((e) => e.id === r.estacionamiento_id);
-          const sigue = pagada || (!bd.antesDe017 && !lugar.user_id);
-          Object.assign(r, pedida, { estado: sigue ? 'confirmada' : 'pendiente' }, !pagada && { precio_total: Math.round(horasDe(pedida) * lugar.precio_hora) });
-          return { data: { ...r }, error: null };
-        });
-      },
+      // La web la llama solo si la persona no puede ver la reserva.
+      reprogramar_reserva: () => excepcion('Reserva no encontrada'),
     };
     function transicion(id, desde, hasta, autorizado = (r) => r.conductor_id === uid || duenio(r.estacionamiento_id) === uid) {
       const r = tablas.reservas.find((x) => x.id === id);
       if (!r) return excepcion('Reserva no encontrada');
       if (!autorizado(r)) return excepcion('No autorizado');
       if (!desde.includes(r.estado)) return excepcion('La reserva no está en un estado válido para esto');
-      return { data: { ...Object.assign(r, { estado: hasta }) }, error: null };
+      return { data: { ...guardar('reservas', r, { estado: hasta }) }, error: null };
     }
 
     return {
@@ -296,7 +284,7 @@ export function crearBd(inicial = {}) {
     /** Lo que hace otra persona justo antes o justo después de una escritura: (tabla, valores) => {}. */
     antesDeGuardar: null,
     alGuardar: null,
-    /** Lo que alcanza a pasar justo antes de una función de la base: { reprogramar_reserva: async () => … }. */
+    /** Lo que alcanza a pasar justo antes de una función de la base: { cancelar_reserva_pro: async () => … }. */
     antesDeRpc: {},
     /** Por aquí pasa cada operación: `cruces.js` la cambia para decidir cuándo ocurre. */
     paso: async (operacion) => operacion(),

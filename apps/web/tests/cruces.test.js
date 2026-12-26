@@ -1,5 +1,6 @@
-// Lo que pasa cuando dos personas, o dos pestañas, hacen algo en el mismo instante. Se recorren
-// todos los órdenes en que se pueden mezclar los dos pedidos, y en todos tiene que cumplirse:
+// Lo que pasa cuando dos personas, o dos pestañas, hacen algo en el mismo instante, o cuando el
+// servidor se corta a la mitad. Se recorren todos los órdenes en que se pueden mezclar los dos
+// pedidos, y todos los puntos en que se puede cortar uno. Siempre tiene que cumplirse:
 //   · Lo cobrado paga la reserva por lo que vale, o se devuelve.
 //   · Una plaza no queda para dos personas.
 
@@ -17,7 +18,7 @@ import crypto from 'node:crypto';
 import { __m } from '@parkings/supabase-db';
 import { estadoDePago } from '../src/lib/cobros.js';
 import { crearBd } from './apoyo/bdEnMemoria.js';
-import { RELOJ, cruzar, paso } from './apoyo/cruces.js';
+import { RELOJ, cortar, cruzar, paso } from './apoyo/cruces.js';
 import { llamar } from './apoyo/llamar.js';
 import { crearTransbank } from './apoyo/transbankFalso.js';
 import { POST as reservar } from '../app/api/reservas/reserve/route.js';
@@ -63,17 +64,23 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-/** Recorre todos los órdenes a partir de cómo está todo ahora. Falla si `revisar` encuentra algo. */
-async function siempreBien(pedidos, revisar) {
-  const datos = () => ({ tablas: bd.tablas, transacciones: [...tbk.transacciones] });
+const datos = () => ({ tablas: bd.tablas, transacciones: [...tbk.transacciones] });
+
+/** Devuelve una función que deja todo como está ahora. */
+function comoAhora() {
   const foto = structuredClone(datos());
-  const restaurar = () => {
+  return () => {
     creados = 100;
     const { tablas, transacciones } = structuredClone(foto);
     Object.assign(bd.tablas, tablas);
     tbk.transacciones.clear();
     for (const [token, t] of transacciones) tbk.transacciones.set(token, t);
   };
+}
+
+/** Recorre todos los órdenes a partir de cómo está todo ahora. Falla si `revisar` encuentra algo. */
+async function siempreBien(pedidos, revisar) {
+  const restaurar = comoAhora();
   const { finales, fallas } = await cruzar(pedidos, restaurar, datos, (respuestas) => [
     ...Object.entries(respuestas).filter(([, r]) => !(r.status < 500)).map(([quien, r]) => `${quien} falla: ${r.message ?? r.status}`),
     ...revisar(respuestas),
@@ -90,6 +97,7 @@ describe('el dinero de una reserva', () => {
     'recargar la vuelta': () => volver(),
     alargar: () => accion(ANA, 'reprogramar', horario(60, 5)),
     'mover la hora': () => accion(ANA, 'reprogramar', horario(180, 2)),
+    'moverla a otra hora': () => accion(ANA, 'reprogramar', horario(240, 2)),
     'cancelar (conductora)': () => accion(ANA, 'cancelar'),
     'cancelar (anfitrión)': () => accion(HUGO, 'cancelar'),
     'recibir el efectivo': () => accion(HUGO, 'cobrado'),
@@ -110,15 +118,20 @@ describe('el dinero de una reserva', () => {
 
   /** Todo lo que está mal en cómo quedaron la reserva, sus pagos y Transbank. */
   function revisar(respuestas) {
-    const { estado, precio_total } = reservaDe(ANA);
+    const { estado, precio_total, fecha_inicio, fecha_fin } = reservaDe(ANA);
+    const horas = (Date.parse(fecha_fin) - Date.parse(fecha_inicio)) / 3_600_000;
+    const tarifa = bd.tablas.estacionamientos[0].precio_hora;
     const mal = [];
     const motivos = Object.keys(respuestas).flatMap((quien) => MOTIVOS[quien] ?? []);
+    if (tarifa !== 1000) motivos.push('monto_cambiado'); // al moverla sin pagar toma la tarifa nueva
     const valen = bd.tablas.payments.filter((p) => estadoDePago(p) === 'completed');
     const justo = valen.some((p) => p.amount === precio_total);
     if (valen.length > 1) mal.push('quedan dos pagos');
     if (estado === 'cancelada' && valen.length) mal.push('cancelada, y el pago sigue');
     if (['confirmada', 'activa'].includes(estado) && !justo) mal.push(`${estado} sin pagar`);
     if (estado === 'pendiente' && justo) mal.push('pagada sin confirmar');
+    if (![horas * 1000, horas * tarifa].includes(precio_total)) mal.push(`${horas} horas por ${precio_total}`);
+    if (valen.length && !justo) mal.push('pagó otro precio');
     for (const p of bd.tablas.payments) {
       const como = estadoDePago(p);
       if (['failed', 'expired', 'refunded'].includes(como) && !motivos.includes(p.metadata.motivo)) mal.push(`${como} por ${p.metadata.motivo}`);
@@ -131,15 +144,14 @@ describe('el dinero de una reserva', () => {
       if (status === 'AUTHORIZED' && como !== 'completed') mal.push(`se cobró y quedó ${como}`);
       if (status === 'REVERSED' && como !== 'refunded') mal.push(`se devolvió y quedó ${como}`);
       if (status === 'INITIALIZED' && ['completed', 'refunded'].includes(como)) mal.push(`no se cobró y quedó ${como}`);
-      if (como === 'completed' && p.amount !== precio_total) mal.push('pagó otro precio');
     }
     const { alargar } = respuestas;
-    if (alargar && (alargar.status === 200) !== (precio_total === 5000)) mal.push(`alargar contesta ${alargar.status} y la reserva vale ${precio_total}`);
+    if (alargar && !respuestas['mover la hora'] && (alargar.status === 200) !== (precio_total === 5000)) mal.push(`alargar contesta ${alargar.status} y la reserva vale ${precio_total}`);
     return mal;
   }
 
   /** Una reserva de dos horas ($2.000) y los pagos que se le hayan empezado, justo antes del cruce. */
-  async function preparar({ pagos = ['webpay'], ids = [], estado, edad, pagada }) {
+  async function preparar({ pagos = ['webpay'], ids = [], estado, edad, pagada, tarifa }) {
     await pedir(ANA, 'A1', horario(60, 2));
     const cuerpo = { reserva_id: reservaDe(ANA).id };
     for (const medio of pagos) {
@@ -149,6 +161,7 @@ describe('el dinero de una reserva', () => {
     if (pagada) await volver();
     ids.forEach((id, i) => { bd.tablas.payments[i].id = id; });
     if (estado) reservaDe(ANA).estado = estado;
+    if (tarifa) bd.tablas.estacionamientos[0].precio_hora = tarifa; // el anfitrión la subió después
     if (edad) for (const fila of [reservaDe(ANA), ...bd.tablas.payments]) fila.created_at = enMinutos(-edad);
   }
 
@@ -181,9 +194,37 @@ describe('el dinero de una reserva', () => {
       ['recibir el efectivo', 'cancelar (conductora)', { pagos: ['efectivo'] }],
       ['pagar de nuevo', 'cancelar (conductora)', {}],
       ['mover la hora', 'cancelar (anfitrión)', { pagada: true }],
+      ['volver de Webpay', 'mover la hora', { tarifa: 1500 }],
+      ['recibir el efectivo', 'mover la hora', { pagos: ['efectivo'], tarifa: 1500 }],
+      ['mover la hora', 'moverla a otra hora', { pagada: true, tarifa: 1500 }],
+      ['mover la hora', 'alargar', { pagos: [] }],
       ['cancelar (conductora)', 'cancelar (anfitrión)', { pagada: true }],
       ['cancelar (anfitrión)', 'ver mis reservas', { pagada: true }],
     ])('%s + %s %j', probar, 60_000);
+
+    test('cancelar tarde no se devuelve, aunque en ese instante pida pagar de nuevo', async () => {
+      await preparar({ pagada: true, estado: 'activa' });
+      reservaDe(ANA).fecha_inicio = enMinutos(-20);
+      const pedidos = { cancelar: PEDIDOS['cancelar (conductora)'], pagar: PEDIDOS['pagar de nuevo'] };
+      await siempreBien(pedidos, () => (estadoDePago(bd.tablas.payments[0]) === 'completed' ? [] : ['se devolvió']));
+    });
+
+    // Si se corta el servidor en cualquier punto, queda bien al abrir la lista.
+    test.each([
+      ['volver de Webpay', {}],
+      ['volver del otro pago', { ...DOS_TARJETAS, pagada: true }],
+      ['recibir el efectivo', { pagos: ['efectivo'] }],
+      ['alargar', {}],
+      ['mover la hora', { pagada: true, tarifa: 1500 }],
+      ['cancelar (conductora)', { pagada: true }],
+      ['cancelar (anfitrión)', { pagada: true }],
+    ])('si se corta: %s %j', async (quien, caso) => {
+      await preparar(caso);
+      const abrirListas = async () => { await PEDIDOS['ver mis reservas'](); await PEDIDOS['ver el panel'](); };
+      const { cortes, fallas } = await cortar(PEDIDOS[quien], comoAhora(), abrirListas, () => revisar({ [quien]: quien === 'alargar' ? null : {} }));
+      expect(fallas).toEqual([]);
+      expect(cortes).toBeGreaterThan(3);
+    });
   });
 
   // Estos no usan nada que cambie con sql/017.

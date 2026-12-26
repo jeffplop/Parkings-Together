@@ -31,8 +31,15 @@ El efectivo se anota cuando el anfitrión lo recibe, por lo que la reserva vale 
 
 Una persona puede pagar en una pestaña y mover la reserva en otra, justo cuando el anfitrión recibe
 el efectivo. Cada pedido guarda lo suyo y después llama a `conciliar`, que aplica siempre la misma
-regla: queda un solo pago, por lo que la reserva vale ahora, y los demás se devuelven. Si uno es en
-efectivo queda ese, porque no se puede devolver desde aquí.
+regla: queda un solo pago, por lo que la reserva vale ahora, y los demás se devuelven. Se prefiere el
+efectivo, porque no se puede devolver desde aquí; si se recibió por el precio anterior, vuelve a
+quedar por cobrar.
+
+Al mover una reserva, el horario, el precio y el estado se guardan de una sola vez, y solo si nadie la
+cambió desde que se leyó. Si alguien la cambió, la persona recibe un aviso y lo intenta de nuevo.
+
+Si el servidor se corta después de guardar un pago o una cancelación, `terminarPendientes` hace lo
+que faltaba cuando el conductor o el anfitrión abren su lista de reservas.
 
 | `payments.status` | Significa |
 | --- | --- |

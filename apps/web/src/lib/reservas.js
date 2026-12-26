@@ -54,6 +54,20 @@ export function validarVentanaReserva(inicio, fin, ahora = Date.now()) {
 }
 
 /**
+ * Por qué quien reservó no puede mover su reserva a ese horario, o null si puede.
+ * @param {{ fecha_inicio: string, fecha_fin: string, pagada: boolean }} pedido
+ */
+export function impedimentoParaMover(reserva, { fecha_inicio, fecha_fin, pagada }, ahora = Date.now()) {
+  if (!['pendiente', 'confirmada'].includes(reserva.estado)) return 'Solo se puede mover una reserva pendiente o confirmada.';
+  // Moverla cuando ya empezó permitiría usar la plaza y después cancelar con devolución.
+  if (Date.parse(reserva.fecha_inicio) <= ahora) return 'Solo se puede mover una reserva que no ha empezado.';
+  const mismaDuracion = duracionEnMinutos(fecha_inicio, fecha_fin) === duracionEnMinutos(reserva.fecha_inicio, reserva.fecha_fin);
+  return pagada && !mismaDuracion
+    ? 'Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo.'
+    : null;
+}
+
+/**
  * Determina si una reserva puede ser calificada por el conductor.
  * Corrección DEF-04: la ruta permitía calificar una reserva aún no completada.
  * Regla de negocio: solo se califica una reserva COMPLETADA y no calificada antes,

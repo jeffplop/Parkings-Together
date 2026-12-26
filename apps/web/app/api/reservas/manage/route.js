@@ -14,14 +14,23 @@
 // cliente confiable solo se usa después, para lo que la persona no puede escribir.
 
 import { NextResponse } from 'next/server';
-import { conEstadoDePago, conciliar, devolverPago, pagoVigente, recibirEfectivo, revisarSinRespuesta } from '../../../../src/lib/cobros';
+import {
+  conEstadoDePago,
+  devolverPago,
+  intentarConciliar,
+  leerPagos,
+  recibirEfectivo,
+  revisarSinRespuesta,
+  terminarPendientes,
+  yaEstaPagada,
+} from '../../../../src/lib/cobros';
 import { cerrarTerminadas, liberarImpagas, plazasEnHorario } from '../../../../src/lib/disponibilidad';
 import { puntoAproximado } from '../../../../src/lib/distancia';
 import { nombreCorto } from '../../../../src/lib/formato';
 import { diasDeAnticipacion } from '../../../../src/lib/planes';
 import {
   correspondeDevolucion,
-  duracionEnMinutos,
+  impedimentoParaMover,
   impedimentoParaTerminar,
   precioReserva,
   puedeCalificar,
@@ -37,10 +46,12 @@ export const dynamic = 'force-dynamic';
 
 const CAMPOS =
   'id, estado, fecha_inicio, fecha_fin, duration_hours, precio_total, spot_label, patente_registrada, calificacion, ' +
-  'comentario, review_photo_url, created_at, conductor_id, estacionamiento_id, ' +
+  'comentario, review_photo_url, created_at, updated_at, conductor_id, estacionamiento_id, ' +
   'estacionamiento:estacionamientos(id, nombre, comuna, direccion, lat, lng, user_id, arrendador, precio_hora, price_per_day, price_per_minute)';
 
-const DEL_LUGAR = 'id, user_id, es_pmr, total_spots, occupied_spots, precio_hora, price_per_minute, price_per_day';
+const DEL_LUGAR = 'id, user_id, activo, es_pmr, total_spots, occupied_spots, precio_hora, price_per_minute, price_per_day';
+
+const PARA_MOVER = 'conductor_id, estado, spot_label, precio_total, fecha_inicio, fecha_fin, estacionamiento_id, updated_at';
 
 const fallo = (status, error) => NextResponse.json({ success: false, error }, { status });
 
@@ -91,14 +102,18 @@ export async function GET(request) {
 
     if (!recibidas) await revisarSinRespuesta(bd, user.id);
     await Promise.all([liberarImpagas(bd, columna, valores), cerrarTerminadas(bd, columna, valores)]);
-    const { data, error } = await bd
-      .from('reservas')
-      .select(CAMPOS)
-      .in(columna, valores)
-      .order('fecha_inicio', { ascending: false, nullsFirst: false });
-    if (error) return serverError(request, error, { data: [] });
-
-    const reservas = await conEstadoDePago(bd, data, recibidas);
+    const leer = async () => {
+      const { data, error } = await bd
+        .from('reservas')
+        .select(CAMPOS)
+        .in(columna, valores)
+        .order('fecha_inicio', { ascending: false, nullsFirst: false });
+      if (error) throw error;
+      return [data, await leerPagos(bd, data)];
+    };
+    let leido = await leer();
+    if (await terminarPendientes(bd, ...leido)) leido = await leer();
+    const reservas = conEstadoDePago(...leido, recibidas);
     return NextResponse.json({
       success: true,
       scope,
@@ -151,8 +166,8 @@ async function completar({ db, user, reserva_id }) {
 async function cobrado(ctx) {
   const reserva = await comoAnfitrion(ctx);
   if (reserva instanceof Response) return reserva;
-  const recibido = await recibirEfectivo(ctx.bd, reserva);
-  return recibido ? { data: reserva } : fallo(409, 'Esta reserva no tiene un pago en efectivo por cobrar.');
+  const error = await recibirEfectivo(ctx.bd, reserva);
+  return error ? fallo(409, error) : { data: reserva };
 }
 
 async function cancelar({ db, bd, user, reserva_id }) {
@@ -191,59 +206,62 @@ async function calificar({ db, bd, user, reserva_id, calificacion, comentario, r
 async function reprogramar({ db, bd, user, reserva_id, fecha_inicio, fecha_fin }) {
   if (!fecha_inicio || !fecha_fin) return fallo(400, 'Reprogramar requiere fecha_inicio y fecha_fin.');
   // Corrección DEF-03: validar la ventana temporal (término posterior al
-  // inicio y no en el pasado) antes de invocar la RPC de la base de datos.
+  // inicio y no en el pasado) antes de tocar la reserva.
   const ventana = validarVentanaReserva(fecha_inicio, fecha_fin);
   if (!ventana.ok) return fallo(400, ventana.error);
 
-  const mover = () => db.rpc('reprogramar_reserva', { p_reserva_id: reserva_id, p_fecha_inicio: fecha_inicio, p_fecha_fin: fecha_fin });
-  const { data: actual } = await db
-    .from('reservas')
-    .select('spot_label, precio_total, fecha_inicio, fecha_fin, estacionamiento_id')
-    .eq('id', reserva_id)
-    .single();
-  if (!actual) return mover(); // no la puede ver: la base responde por qué
-  // Moverla cuando ya empezó permitiría usar la plaza y después cancelar con devolución.
-  if (Date.parse(actual.fecha_inicio) <= Date.now()) return fallo(409, 'Solo se puede mover una reserva que no ha empezado.');
+  const leer = () => db.from('reservas').select(PARA_MOVER).eq('id', reserva_id).single();
+  const { data: suya, error: sinLeer } = await leer();
+  if (sinLeer && sinLeer.code !== 'PGRST116') return { error: sinLeer };
+  // No la puede ver: la base responde por qué.
+  if (!suya) return db.rpc('reprogramar_reserva', { p_reserva_id: reserva_id, p_fecha_inicio: fecha_inicio, p_fecha_fin: fecha_fin });
+  if (suya.conductor_id !== user.id) return fallo(403, 'Solo quien reservó puede cambiar la hora.');
   const { data: perfil } = await db.from('perfiles').select('plan').eq('id', user.id).maybeSingle();
   const anticipacion = validarAnticipacion(fecha_inicio, diasDeAnticipacion(perfil?.plan));
   if (!anticipacion.ok) return fallo(400, anticipacion.error);
 
   // Lo ya pagado no cambia de precio, aunque el anfitrión haya subido la tarifa.
-  const pagada = (await pagoVigente(bd, reserva_id))?.status === 'completed';
-  if (pagada && duracionEnMinutos(fecha_inicio, fecha_fin) !== duracionEnMinutos(actual.fecha_inicio, actual.fecha_fin)) {
-    return fallo(409, 'Esta reserva ya está pagada: puedes cambiar la hora, pero no la duración. Para eso, cancélala y reserva de nuevo.');
-  }
+  const pagada = await yaEstaPagada(bd, reserva_id);
+  const { data: actual, error: errorActual } = await leer(); // al averiguarlo pudo quedar confirmada
+  if (errorActual) return { error: errorActual };
+  const impedimento = impedimentoParaMover(actual, { fecha_inicio, fecha_fin, pagada });
+  if (impedimento) return fallo(409, impedimento);
 
   // Con la sesión de la persona no se ve un lugar que el anfitrión dejó de publicar.
   const { data: lugar, error: errorLugar } = await bd.from('estacionamientos').select(DEL_LUGAR).eq('id', actual.estacionamiento_id).single();
   if (errorLugar) return { error: errorLugar };
+  if (lugar.activo === false) return fallo(409, 'Este estacionamiento no está recibiendo reservas.');
   await liberarImpagas(bd, 'estacionamiento_id', [lugar.id]);
-  if (actual.spot_label) {
-    const plazas = await plazasEnHorario(bd, lugar, { inicio: fecha_inicio, fin: fecha_fin, usuario: user.id, excepto: reserva_id });
-    if (plazas.find((p) => p.etiqueta === actual.spot_label)?.estado !== 'libre') {
-      return fallo(409, `La plaza ${actual.spot_label} no está libre en ese horario.`);
-    }
+  const inicio = new Date(fecha_inicio).toISOString();
+  const fin = new Date(fecha_fin).toISOString();
+  const libres = (await plazasEnHorario(bd, lugar, { inicio, fin, usuario: user.id, excepto: reserva_id })).filter((p) => p.estado === 'libre');
+  // Las reservas antiguas no tienen plaza: les basta con que quede alguna.
+  if (!libres.some((p) => !actual.spot_label || p.etiqueta === actual.spot_label)) {
+    return fallo(409, actual.spot_label ? `La plaza ${actual.spot_label} no está libre en ese horario.` : 'No quedan plazas libres en ese horario.');
   }
 
-  const resultado = await mover();
-  if (resultado.error) return resultado;
+  // Se guarda todo junto, y solo si nadie tocó la reserva desde que se leyó: si se paga, se cancela
+  // o se mueve en otra pestaña, el precio no puede quedar con el horario de la otra.
   const { data, error } = await bd
     .from('reservas')
     .update({
+      fecha_inicio: inicio,
+      fecha_fin: fin,
       precio_total: pagada ? actual.precio_total : precioReserva(fecha_inicio, fecha_fin, lugar),
       duration_hours: (Date.parse(fecha_fin) - Date.parse(fecha_inicio)) / 3_600_000,
       // La confirma de nuevo el anfitrión, salvo que ya esté pagada o que no haya uno.
       estado: pagada || !lugar.user_id ? 'confirmada' : 'pendiente',
     })
     .eq('id', reserva_id)
-    .in('estado', ['pendiente', 'confirmada'])
+    .eq('estado', actual.estado)
+    .eq('updated_at', actual.updated_at)
     .select('*');
   if (error) return { error };
-  if (!data.length) return fallo(409, 'Esta reserva se canceló justo ahora.');
+  if (!data.length) return fallo(409, 'Esta reserva cambió justo ahora. Revísala y vuelve a intentarlo.');
 
   // Un pago que se completó mientras se movía vale solo si es por el precio nuevo.
-  const { vigente } = await conciliar(bd, reserva_id);
-  return vigente ? bd.from('reservas').select('*').eq('id', reserva_id).single() : { data: data[0] };
+  await intentarConciliar(bd, reserva_id);
+  return { data: data[0] };
 }
 
 const ACCIONES = {

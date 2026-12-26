@@ -86,6 +86,27 @@ export async function cruzar(tareas, preparar, datos, revisar) {
   return { finales, fallas: [...fallas] };
 }
 
+/**
+ * Corta un pedido después de cada uno de sus pasos, como si se cayera el servidor, y hace lo que viene `despues`.
+ * Los demás parámetros son los de `cruzar`.
+ * @returns {Promise<{ cortes: number, fallas: string[] }>}
+ */
+export async function cortar(tarea, preparar, despues, revisar) {
+  const fallas = [];
+  for (let cortes = 1; ; cortes += 1) {
+    preparar();
+    const pedido = empezar(tarea);
+    for (let paso = 0; paso < cortes; paso += 1) {
+      await quietos([pedido]);
+      if (pedido.listo) return { cortes: cortes - 1, fallas };
+      pedido.espera.shift()();
+    }
+    await quietos([pedido]); // lo que pidió alcanza a guardarse; lo que iba a pedir, no
+    await despues();
+    for (const mal of revisar()) fallas.push(`${mal}. Cortado tras ${cortes} pasos`);
+  }
+}
+
 /** "alargar ×3, volver ×5, alargar ×2" */
 function resumir(orden) {
   const tramos = [];

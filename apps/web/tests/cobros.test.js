@@ -468,14 +468,14 @@ describe('si algo cambia mientras se paga', () => {
     expect(bd.tablas.payments[1]).toMatchObject({ status: 'completed', amount: 5000 });
   });
 
-  test('si la alarga justo mientras se cobra, se devuelve y todavía puede pagarla', async () => {
+  test('si la alarga justo mientras se cobra, ya está pagada y no se alarga', async () => {
     const reserva = await reservaDeAna();
     const { datos } = await irAWebpay(reserva);
-    tbk.durante.commit = () => alargar(reserva);
+    let alargada;
+    tbk.durante.commit = async () => { alargada = await alargar(reserva); };
     await volver(`?token_ws=${datos.token}`);
-    expect(pagoDe()).toMatchObject({ status: 'refunded', metadata: { motivo: 'monto_cambiado' } });
-    expect(tbk.transacciones.get(datos.token).devuelto).toBe(2000);
-    expect(await listarDeAna()).toMatchObject({ estado: 'pendiente', precio_total: 5000, pago: null });
+    expect([alargada.status, alargada.datos.error]).toEqual([409, expect.stringMatching(/ya está pagada/)]);
+    expect(await listarDeAna()).toMatchObject({ estado: 'confirmada', precio_total: 2000, pago: 'pagada' });
   });
 
   test.each([['quien reservó', ANA], ['el anfitrión', HUGO]])('si cancela %s justo mientras se cobra, se devuelve', async (_quien, como) => {
@@ -614,7 +614,7 @@ describe('si algo cambia mientras se paga', () => {
   test('lo que se decidió devolver no vuelve a pagar la reserva', async () => {
     const reserva = await reservaDeAna();
     const { datos } = await irAWebpay(reserva);
-    tbk.durante.commit = () => alargar(reserva);
+    tbk.durante.commit = () => { bd.tablas.reservas[0].precio_total = 5000; };
     tbk.caidas.add('refund');
     await volver(`?token_ws=${datos.token}`);
     expect(estadoDePago(pagoDe())).toBe('por_devolver');
@@ -654,34 +654,131 @@ describe('si algo cambia mientras se paga', () => {
     expect(pagoDe()).toMatchObject({ status: 'refunded', metadata: { devolucion: 'NULLIFIED' } });
   });
 
-  // Los demás órdenes en que se pueden mezclar los recorre cruces.test.js.
-  test('si el pago se confirma justo antes de que se alargue la reserva, ya no se alarga', async () => {
+  // Todos los órdenes en que se pueden mezclar dos pedidos los recorre cruces.test.js.
+  test('si alguien toca la reserva justo mientras se mueve, no se mueve', async () => {
     const reserva = await reservaDeAna();
-    const { datos } = await irAWebpay(reserva);
-    bd.antesDeRpc.reprogramar_reserva = () => volver(`?token_ws=${datos.token}`);
-    const alargada = await alargar(reserva);
-    expect([alargada.status, alargada.datos.error]).toEqual([400, expect.stringMatching(/ya está pagada/)]);
-    expect(await listarDeAna()).toMatchObject({ estado: 'confirmada', precio_total: 2000, pago: 'pagada' });
+    bd.antesDeGuardar = (tabla) => { if (tabla === 'reservas') bd.tablas.reservas[0].updated_at = 'otra'; };
+    const movida = await accion(ANA, { action: 'reprogramar', reserva_id: reserva.id, ...horario(180, 2) });
+    expect([movida.status, movida.datos.error]).toEqual([409, expect.stringMatching(/cambió justo ahora/)]);
+    expect(bd.tablas.reservas[0].fecha_inicio).toBe(reserva.fecha_inicio);
   });
 
-  test('y antes de sql/017 se alarga, y ese pago se devuelve', async () => {
-    bd.antesDe017 = true;
-    const reserva = await reservaDeAna();
-    const { datos } = await irAWebpay(reserva);
-    bd.antesDeRpc.reprogramar_reserva = () => volver(`?token_ws=${datos.token}`);
-    expect((await alargar(reserva)).datos.reserva).toMatchObject({ estado: 'pendiente', precio_total: 5000 });
-    expect(pagoDe()).toMatchObject({ status: 'refunded', metadata: { motivo: 'monto_cambiado' } });
-    expect(tbk.transacciones.get(datos.token).devuelto).toBe(2000);
-    expect(await listarDeAna()).toMatchObject({ estado: 'pendiente', precio_total: 5000, pago: null });
+  // El servidor se cortó después de guardar el pago. Lo termina la lista de cualquiera de las dos partes.
+  describe.each([['quien reservó', ANA, ''], ['el anfitrión', HUGO, '?scope=arrendador']])('si algo quedó a medias, al abrir su lista %s', (_quien, como, query) => {
+    const abrirLista = async () => (await llamar(listar, { como, metodo: 'GET', query })).datos.data[0];
+    const pagada = async () => {
+      const { datos } = await irAWebpay(await reservaDeAna());
+      await volver(`?token_ws=${datos.token}`);
+      return tbk.transacciones.get(datos.token);
+    };
+
+    test('la reserva pagada queda confirmada', async () => {
+      await pagada();
+      bd.tablas.reservas[0].estado = 'pendiente';
+      expect(await abrirLista()).toMatchObject({ estado: 'confirmada', pago: 'pagada' });
+    });
+
+    test('un pago por el precio de antes se devuelve', async () => {
+      const transaccion = await pagada();
+      bd.tablas.reservas[0].precio_total = 5000;
+      expect(await abrirLista()).toMatchObject({ pago: null });
+      expect(transaccion.devuelto).toBe(2000);
+    });
+
+    test('de dos pagos queda uno', async () => {
+      bd.antesDe017 = true;
+      await pagada();
+      bd.tablas.payments.push({ ...pagoDe(), id: 'zz', provider: 'mock', transaction_id: 'otro' });
+      expect(await abrirLista()).toMatchObject({ estado: 'confirmada', pago: 'pagada' });
+      expect(bd.tablas.payments.map((p) => p.status).sort()).toEqual(['completed', 'refunded']);
+    });
+
+    test('el pago de una reserva cancelada a tiempo se devuelve, aunque abra la lista mucho después', async () => {
+      const transaccion = await pagada();
+      Object.assign(bd.tablas.reservas[0], { estado: 'cancelada', updated_at: hace(240), fecha_inicio: hace(180), fecha_fin: hace(60) });
+      expect(await abrirLista()).toMatchObject({ estado: 'cancelada', pago: 'devuelta' });
+      expect(transaccion.devuelto).toBe(2000);
+    });
+
+    test('si se canceló tarde no se toca: puede que no correspondiera devolver', async () => {
+      const transaccion = await pagada();
+      Object.assign(bd.tablas.reservas[0], { estado: 'cancelada', fecha_inicio: hace(20) });
+      expect(await abrirLista()).toMatchObject({ estado: 'cancelada', pago: 'pagada' });
+      expect(transaccion.devuelto).toBeUndefined();
+    });
+
+    test('un efectivo por el precio de antes vuelve a quedar por cobrar', async () => {
+      const { id } = await reservaDeAna();
+      await llamar(pagar, { como: ANA, cuerpo: { reserva_id: id } });
+      await accion(HUGO, { action: 'cobrado', reserva_id: id });
+      Object.assign(bd.tablas.reservas[0], { estado: 'pendiente', precio_total: 5000 });
+      expect(await abrirLista()).toMatchObject({ estado: 'pendiente', pago: 'efectivo' });
+    });
+
+    test('si no se puede terminar ahora, igual ve su lista', async () => {
+      await pagada();
+      bd.tablas.reservas[0].estado = 'pendiente';
+      bd.fallas.push({ tabla: 'reservas', accion: 'update', error: { code: '57014', message: 'timeout' } });
+      expect(await abrirLista()).toMatchObject({ pago: 'pagada' });
+    });
   });
 
-  test('si solo cambia la hora mientras se confirma el pago, queda movida y confirmada', async () => {
-    const reserva = await reservaDeAna();
-    const { datos } = await irAWebpay(reserva);
-    bd.antesDeRpc.reprogramar_reserva = () => volver(`?token_ws=${datos.token}`);
+  test('si el pago se confirma recién al moverla, se mueve igual', async () => {
+    await volverSinRespuesta();
+    tbk.caidas.clear();
     const nueva = horario(180, 2);
-    const { datos: movida } = await accion(ANA, { action: 'reprogramar', reserva_id: reserva.id, ...nueva });
-    expect(movida.reserva).toMatchObject({ ...nueva, estado: 'confirmada', precio_total: 2000 });
+    const movida = await accion(ANA, { action: 'reprogramar', reserva_id: bd.tablas.reservas[0].id, ...nueva });
+    expect([movida.status, movida.datos.reserva]).toEqual([200, expect.objectContaining({ ...nueva, estado: 'confirmada', precio_total: 2000 })]);
+  });
+
+  test('si la base no responde, no se mueve a medias', async () => {
+    const { id, fecha_inicio } = await reservaDeAna();
+    bd.fallas.push({ tabla: 'reservas', accion: 'select', error: { code: '57014', message: 'timeout' } });
+    expect((await accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(180, 2) })).status).toBe(500);
+    expect(bd.tablas.reservas[0].fecha_inicio).toBe(fecha_inicio);
+  });
+
+  test('si quedó un pago por el precio de antes, se devuelve y puede pagar el nuevo', async () => {
+    const reserva = await reservaDeAna();
+    const { datos } = await irAWebpay(reserva);
+    await volver(`?token_ws=${datos.token}`);
+    Object.assign(bd.tablas.reservas[0], { estado: 'pendiente', precio_total: 5000 });
+    expect((await llamar(iniciarWebpay, { como: ANA, cuerpo: { reserva_id: reserva.id } })).status).toBe(200);
+    expect(bd.tablas.payments.map((p) => [p.amount, p.status])).toEqual([[2000, 'refunded'], [5000, 'pending']]);
+  });
+
+  test('pagar una reserva ya confirmada se nota en ella, por si la están moviendo', async () => {
+    const reserva = await reservaDeAna();
+    await accion(HUGO, { action: 'confirmar', reserva_id: reserva.id });
+    const { updated_at: antes } = bd.tablas.reservas[0];
+    const { datos } = await irAWebpay(reserva);
+    await volver(`?token_ws=${datos.token}`);
+    expect(bd.tablas.reservas[0]).toMatchObject({ estado: 'confirmada', updated_at: expect.not.stringMatching(antes) });
+  });
+
+  test('si el precio cambia mientras el anfitrión recibe el efectivo, se le avisa', async () => {
+    const { id } = await reservaDeAna();
+    await llamar(pagar, { como: ANA, cuerpo: { reserva_id: id } });
+    bd.alGuardar = (tabla) => { if (tabla === 'payments') bd.tablas.reservas[0].precio_total = 5000; };
+    const cobrado = await accion(HUGO, { action: 'cobrado', reserva_id: id });
+    expect([cobrado.status, cobrado.datos.error]).toEqual([409, expect.stringMatching(/cambió justo ahora/)]);
+    expect(pagoDe().status).toBe('pending');
+  });
+
+  test('si se cancela mientras el anfitrión recibe el efectivo, se le avisa y queda por devolver', async () => {
+    const { id } = await reservaDeAna();
+    await llamar(pagar, { como: ANA, cuerpo: { reserva_id: id } });
+    bd.alGuardar = (tabla, { status }) => { if (tabla === 'payments' && status === 'completed') bd.tablas.reservas[0].estado = 'cancelada'; };
+    expect((await accion(HUGO, { action: 'cobrado', reserva_id: id })).status).toBe(409);
+    expect(estadoDePago(pagoDe())).toBe('por_devolver');
+  });
+
+  test('el efectivo que ya se anotó no se informa como error si falla lo que sigue', async () => {
+    const { id } = await reservaDeAna();
+    await llamar(pagar, { como: ANA, cuerpo: { reserva_id: id } });
+    bd.alGuardar = (tabla) => { if (tabla === 'payments') bd.fallas.push({ tabla: 'payments', accion: 'select', error: { code: '57014', message: 'timeout' } }); };
+    expect((await accion(HUGO, { action: 'cobrado', reserva_id: id })).status).toBe(200);
+    expect(pagoDe().status).toBe('completed');
   });
 
   test('si se pasó la hora mientras pagaba, el pago vale igual', async () => {
@@ -905,6 +1002,33 @@ describe('gestionar la reserva', () => {
     bd.antesDeGuardar = () => { bd.tablas.reservas[0].estado = 'cancelada'; };
     expect((await accion(HUGO, { action: 'llegada', reserva_id: id })).status).toBe(409);
     expect(bd.tablas.reservas[0].estado).toBe('cancelada');
+  });
+
+  test('solo la mueve quien reservó, y al alargarla cambian juntos el precio y la duración', async () => {
+    const { id } = await reservaDeAna();
+    const mover = (como) => accion(como, { action: 'reprogramar', reserva_id: id, ...horario(60, 5) });
+    expect((await mover(HUGO)).status).toBe(403);
+    expect(bd.tablas.reservas[0].precio_total).toBe(2000);
+    expect((await mover(ANA)).status).toBe(200);
+    expect(bd.tablas.reservas[0]).toMatchObject({ precio_total: 5000, duration_hours: 5 });
+  });
+
+  test('no se mueve en un lugar que ya no recibe reservas', async () => {
+    const { id, estacionamiento_id } = await reservaDeAna();
+    bd.tablas.estacionamientos.find((e) => e.id === estacionamiento_id).activo = false;
+    const movida = await accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(300) });
+    expect([movida.status, movida.datos.error]).toEqual([409, expect.stringMatching(/no está recibiendo reservas/)]);
+  });
+
+  test('una reserva antigua, sin plaza, se mueve si queda alguna libre', async () => {
+    const { id, estacionamiento_id } = await reservaDeAna();
+    const [reserva] = bd.tablas.reservas;
+    reserva.spot_label = null;
+    const mover = (minutos) => accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(minutos, 2) });
+    expect((await mover(300)).status).toBe(200);
+    bd.tablas.estacionamientos.find((e) => e.id === estacionamiento_id).total_spots = 1;
+    bd.tablas.reservas.push({ ...reserva, id: 'otra', conductor_id: 'beto', spot_label: 'A1', ...horario(600, 2) });
+    expect((await mover(600)).datos.error).toMatch(/No quedan plazas libres/);
   });
 
   test('moverla tampoco la revive', async () => {

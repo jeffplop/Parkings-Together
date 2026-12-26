@@ -8,7 +8,7 @@
 
 import { NextResponse } from 'next/server';
 import { supabase } from '@parkings/supabase-db';
-import { conEstadoDePago } from '../../../../src/lib/cobros';
+import { conEstadoDePago, leerPagos } from '../../../../src/lib/cobros';
 import { rateLimit, clientIp } from '../../../../src/lib/rateLimit';
 import { estadoVisible } from '../../../../src/lib/reservas';
 import { serverError } from '../../../../src/lib/security';
@@ -38,7 +38,7 @@ export async function GET(request) {
     if (error) return serverError(request, error);
     if (!data) return fallo(404, 'Este código no corresponde a ninguna reserva.');
 
-    const [{ pago, medio }] = await conEstadoDePago(bd, [data]);
+    const [{ pago, medio }] = conEstadoDePago([data], await leerPagos(bd, [data]));
     const anfitrion = Boolean(sesion) && data.estacionamiento?.user_id === sesion.user.id;
     return NextResponse.json({
       success: true,

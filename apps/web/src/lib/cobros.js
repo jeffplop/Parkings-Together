@@ -8,13 +8,14 @@
 //   · Lo que se cobró y la reserva ya no acepta, se devuelve. La deuda se anota antes de
 //     pedir la devolución: si algo se corta en medio, queda a la vista y se reintenta.
 //   · Una deuda anotada es definitiva: solo `reembolsar` vuelve a tocar ese pago.
-//   · Cuál pago vale lo decide `conciliar`, que se llama después de guardar cualquier cambio.
+//   · Cuál pago vale lo decide `conciliar`, que se llama después de guardar cualquier cambio. Si
+//     el servidor se corta antes, `terminarPendientes` lo retoma al abrir la lista de reservas.
 //
 // `bd` es siempre el cliente confiable: el usuario no puede escribir sus propios pagos.
 
 import { randomUUID } from 'node:crypto';
 import { feeMetadata } from './fees';
-import { ESTADOS_ACTIVOS } from './reservas';
+import { ESTADOS_ACTIVOS, correspondeDevolucion } from './reservas';
 import { webpayAprobado, webpayConfirmar, webpayDevolver, webpayDevuelto, webpayStatus } from './webpay';
 
 export const MONTO_MAXIMO = 10_000_000; // tope de seguridad (CLP)
@@ -124,21 +125,47 @@ async function impedimento(bd, pago) {
  * Pagar, recibir el efectivo y mover la reserva pueden ocurrir a la vez. Cada uno guarda lo
  * suyo y después llama aquí: el último en guardar ve lo de todos y, como la regla es una sola,
  * si coinciden deciden lo mismo.
+ * @param {string} [recien]  El pago que se acaba de completar.
  * @returns {Promise<{ vigente: object|null, devueltos: object[] }>}
  */
-export async function conciliar(bd, reservaId) {
-  const completos = (await pagosAbiertos(bd, reservaId)).filter((p) => estadoDePago(p) === 'completed');
+export async function conciliar(bd, reservaId, recien) {
+  let completos = (await pagosAbiertos(bd, reservaId)).filter((p) => estadoDePago(p) === 'completed');
   if (!completos.length) return { vigente: null, devueltos: [] };
   const reserva = await leerReserva(bd, reservaId);
-  // El efectivo ya lo tiene el anfitrión: no se puede devolver desde aquí.
-  const vigente = completos.find((p) => p.provider === 'efectivo') ?? completos.find((p) => !noAcepta(reserva, p.amount)) ?? null;
+  // Si lo que ya estaba pagado se devuelve al cancelar lo decide `devolverPago`, según cuándo fue.
+  if (reserva?.estado === 'cancelada') completos = completos.filter((p) => p.id === recien);
+  const sirven = completos.filter((p) => !noAcepta(reserva, p.amount));
+  // Se prefiere el efectivo: ya lo tiene el anfitrión, y no se puede devolver desde aquí.
+  const vigente = sirven.find((p) => p.provider === 'efectivo') ?? sirven[0] ?? null;
   const devueltos = await Promise.all(
-    completos
-      .filter((p) => p !== vigente)
-      .map((p) => reembolsar(bd, p, 'pending', { motivo: noAcepta(reserva, p.amount) ?? 'reserva_ya_pagada' })),
+    completos.filter((p) => p !== vigente).map((p) => {
+      const motivo = noAcepta(reserva, p.amount) ?? 'reserva_ya_pagada';
+      return p.provider === 'efectivo' && motivo === 'monto_cambiado' ? reabrirEfectivo(bd, p) : reembolsar(bd, p, 'pending', { motivo });
+    }),
   );
   if (vigente) await confirmarPagada(bd, vigente);
   return { vigente, devueltos };
+}
+
+/**
+ * Concilia después de guardar algo. Si falla, eso no se pierde ni se informa como un error:
+ * lo termina `terminarPendientes`.
+ * @returns {Promise<{ vigente: object|null, devueltos: object[] }|null>} null si no se pudo.
+ */
+export async function intentarConciliar(bd, reservaId, recien) {
+  try {
+    return await conciliar(bd, reservaId, recien);
+  } catch (err) {
+    console.error('[pagos] sin conciliar', reservaId, err.message);
+    return null;
+  }
+}
+
+/** El anfitrión recibió el precio de antes: queda otra vez por cobrar, ahora con el nuevo. */
+async function reabrirEfectivo(bd, pago) {
+  const { error } = await bd.from('payments').update({ status: 'pending' }).eq('id', pago.id).eq('status', 'completed');
+  if (error) throw error;
+  return { ...pago, status: 'pending' };
 }
 
 /**
@@ -150,7 +177,7 @@ async function confirmarPagada(bd, pago) {
     .from('reservas')
     .update({ estado: 'confirmada' })
     .eq('id', pago.reserva_id)
-    .eq('estado', 'pendiente')
+    .in('estado', ['pendiente', 'confirmada']) // aunque ya lo esté: si la están moviendo, tiene que notarse
     .eq('precio_total', Number(pago.amount)); // pudo moverse en este instante
   if (error) console.error('[pagos] pagada sin confirmar', pago.reserva_id, error.message);
 }
@@ -178,18 +205,20 @@ export async function registrarPago(bd, cobro, { metadata, ...detalle }) {
     return { pago: { id, transaction_id, status }, repetido: true };
   }
   if (error) throw error;
-  if (data.status === 'completed') await conciliar(bd, cobro.reserva.id);
+  if (data.status === 'completed') await intentarConciliar(bd, cobro.reserva.id, data.id);
   return { pago: data, repetido: false };
 }
+
+const NADA_POR_COBRAR = 'Esta reserva no tiene un pago en efectivo por cobrar.';
 
 /**
  * El anfitrión recibió el efectivo. Se anota lo que la reserva vale ahora: pudo cambiar de
  * duración después de elegir el medio de pago.
- * @returns {Promise<boolean>} false si no había un pago en efectivo por cobrar.
+ * @returns {Promise<string|null>} Por qué no se anotó, o null si quedó anotado.
  */
 export async function recibirEfectivo(bd, reserva) {
   const pago = await pagoVigente(bd, reserva.id);
-  if (pago?.provider !== 'efectivo' || pago.status !== 'pending') return false;
+  if (pago?.provider !== 'efectivo' || pago.status !== 'pending') return NADA_POR_COBRAR;
   const monto = Math.round(Number(reserva.precio_total));
   const { data, error } = await bd
     .from('payments')
@@ -197,11 +226,11 @@ export async function recibirEfectivo(bd, reserva) {
     .eq('id', pago.id)
     .eq('status', 'pending')
     .select('id');
-  if (error?.code === DUPLICADO) return false; // se pagó con tarjeta en este instante
+  if (error?.code === DUPLICADO) return NADA_POR_COBRAR; // se pagó con tarjeta en este instante
   if (error) throw error;
-  if (!data.length) return false;
-  await conciliar(bd, reserva.id);
-  return true;
+  if (!data.length) return NADA_POR_COBRAR;
+  const conciliado = await intentarConciliar(bd, reserva.id, pago.id);
+  return conciliado && conciliado.vigente?.id !== pago.id ? 'Esta reserva cambió justo ahora. Revísala antes de recibir el efectivo.' : null;
 }
 
 // ── Con tarjeta ─────────────────────────────────────────────
@@ -282,8 +311,8 @@ async function guardarResultado(bd, pago, resultado) {
   }
   if (['refunded', 'por_devolver'].includes(estadoDePago(cerrado))) return cerrado; // ya lo decidió otro proceso
   if (cerrado.status !== 'completed') return devolver('cerrado_antes');
-  const { devueltos } = await conciliar(bd, pago.reserva_id);
-  return devueltos.find((p) => p.id === pago.id) ?? cerrado;
+  const conciliado = await intentarConciliar(bd, pago.reserva_id, pago.id);
+  return conciliado?.devueltos.find((p) => p.id === pago.id) ?? cerrado;
 }
 
 /**
@@ -339,10 +368,10 @@ export async function revisarPago(bd, pago) {
   return pago.metadata?.volvio ? confirmarPago(bd, pago) : pago; // si no volvió, sigue en el formulario
 }
 
-/** Antes de cobrar de nuevo: ¿alguno de los intentos anteriores sí se pagó? */
+/** Antes de cobrar o de mover la reserva: ¿alguno de los intentos anteriores la pagó? */
 export async function yaEstaPagada(bd, reservaId) {
-  const pagos = await Promise.all((await pagosAbiertos(bd, reservaId)).map((p) => revisarPago(bd, p)));
-  return pagos.some((p) => p.status === 'completed');
+  await Promise.all((await pagosAbiertos(bd, reservaId)).map((p) => revisarPago(bd, p)));
+  return Boolean((await conciliar(bd, reservaId)).vigente);
 }
 
 /**
@@ -395,25 +424,53 @@ export async function devolverPago(bd, reservaId, corresponde) {
 
 const LOTE = 100; // ids por consulta, para no armar una URL demasiado larga
 
-/**
- * Agrega a cada reserva `pago` ('pagada' | 'efectivo' | 'por_devolver' | 'devuelta' | null)
- * y `medio` ('webpay' | 'efectivo' | 'mock' | null).
- * @param {boolean} [conComision]  Agrega `comision`, la que se descontó. Solo para el anfitrión.
- */
-export async function conEstadoDePago(bd, reservas, conComision = false) {
+/** Pagos hechos, por cobrar y devueltos de varias reservas. */
+export async function leerPagos(bd, reservas) {
   const ids = reservas.map((r) => r.id);
   const lotes = [];
   for (let i = 0; i < ids.length; i += LOTE) lotes.push(ids.slice(i, i + LOTE));
-
   const respuestas = await Promise.all(
     lotes.map((lote) =>
       bd
         .from('payments')
-        .select('reserva_id, status, provider, metadata')
+        .select('id, reserva_id, amount, status, provider, metadata')
         .in('reserva_id', lote)
         .in('status', ['completed', 'pending', 'refunded']),
     ),
   );
+  return respuestas.flatMap((r) => r.data || []);
+}
+
+/** ¿Se cortó el servidor justo después de guardar un pago, o de cancelar? */
+function quedoAMedias(reserva, pagos) {
+  const completos = pagos.filter((p) => p.reserva_id === reserva.id && estadoDePago(p) === 'completed');
+  if (!completos.length) return false;
+  // Cancelada a tiempo se devuelve siempre. Después depende de quién canceló, y eso ya no se sabe.
+  if (reserva.estado === 'cancelada') return correspondeDevolucion(reserva, { cancelaElConductor: true }, Date.parse(reserva.updated_at));
+  if (!ESTADOS_ACTIVOS.includes(reserva.estado)) return false;
+  return completos.length > 1 || reserva.estado === 'pendiente' || Boolean(noAcepta(reserva, completos[0].amount));
+}
+
+/**
+ * Termina lo que quedó a medias en estas reservas.
+ * @param {object[]} pagos  Los de `leerPagos`.
+ * @returns {Promise<boolean>} true si algo cambió y hay que leer todo de nuevo.
+ */
+export async function terminarPendientes(bd, reservas, pagos) {
+  const intentos = await Promise.allSettled(
+    reservas.filter((r) => quedoAMedias(r, pagos)).map((r) => (r.estado === 'cancelada' ? devolverPago(bd, r.id, true) : conciliar(bd, r.id))),
+  );
+  for (const i of intentos) if (i.status === 'rejected') console.error('[pagos] sin terminar', i.reason?.message);
+  return intentos.some((i) => i.status === 'fulfilled');
+}
+
+/**
+ * Agrega a cada reserva `pago` ('pagada' | 'efectivo' | 'por_devolver' | 'devuelta' | null)
+ * y `medio` ('webpay' | 'efectivo' | 'mock' | null).
+ * @param {object[]} pagos  Los de `leerPagos`.
+ * @param {boolean} [conComision]  Agrega `comision`, la que se descontó. Solo para el anfitrión.
+ */
+export function conEstadoDePago(reservas, pagos, conComision = false) {
   // Lo devuelto en una reserva que no se canceló fue un cobro que no le correspondía (cambió de
   // precio mientras se pagaba, o se pagó dos veces): no dice nada de cómo se paga ella.
   const canceladas = new Set(reservas.filter((r) => r.estado === 'cancelada').map((r) => r.id));
@@ -426,7 +483,7 @@ export async function conEstadoDePago(bd, reservas, conComision = false) {
   };
   const PRIORIDAD = [null, 'efectivo', 'devuelta', 'pagada', 'por_devolver'];
   const mejor = new Map();
-  for (const p of respuestas.flatMap((r) => r.data || [])) {
+  for (const p of pagos) {
     const pago = estadoDe(p);
     const actual = mejor.get(p.reserva_id)?.pago ?? null;
     if (PRIORIDAD.indexOf(pago) > PRIORIDAD.indexOf(actual)) {
