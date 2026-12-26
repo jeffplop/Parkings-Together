@@ -55,13 +55,14 @@ body {
 h1, h2, h3, h4 { font-family: var(--letra-titulos); line-height: 1.2; }
 a { color: inherit; text-decoration: none; }
 
-#contenido { flex: 1; }
+/* El pie empieza bajo la primera pantalla: si se viera mientras la página carga, saltaría al llegar lo demás. */
+#contenido { flex: 1 0 auto; min-height: 100svh; }
 #contenido:focus { outline: none; }
 
 /* Páginas que ocupan justo la pantalla y se desplazan por dentro (mapa, mensajes). */
 body:has(.pantalla-completa) { height: 100dvh; overflow: hidden; }
 body:has(.pantalla-completa) .pie-sitio { display: none; }
-#contenido:has(> .pantalla-completa) { display: flex; flex-direction: column; min-height: 0; }
+#contenido:has(> .pantalla-completa) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .pantalla-completa { flex: 1; min-height: 0; }
 
 :focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; }

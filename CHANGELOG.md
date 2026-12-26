@@ -31,7 +31,8 @@ versionado de [SemVer](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE`.
 - **Reservar una plaza concreta**, para ahora o para otro día, con el total a la vista en cada paso. La
   plaza elegida queda apartada cinco minutos.
 - **Pagar con Webpay o en efectivo al llegar.** El pago queda ligado a su reserva. Si ella cambia
-  mientras se paga, no se cobra o se devuelve; y al cancelar se pide la devolución a Transbank.
+  mientras se paga, no se cobra o se devuelve; y al cancelar se pide la devolución a Transbank. Lo que
+  un corte del servidor deje a medias se termina al abrir las reservas.
 - **Comprobante con código QR**, que se puede agregar al calendario, compartir o imprimir. Al
   escanearlo, el anfitrión registra la llegada, la salida y el pago en efectivo.
 - **Panel para conducir y para arrendar con la misma cuenta**, con ingresos por mes, reservas por
@@ -57,6 +58,7 @@ versionado de [SemVer](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE`.
   pagar libera la plaza a los 20 minutos.
 - «Ranking» pasa a llamarse «Mejor evaluados» y solo cuenta reseñas de reservas terminadas.
 - Las tipografías y los íconos salen del propio sitio. Los íconos bajan de 257 a 22 KB.
+- El contenido no salta mientras carga, y el mapa parte directo en la zona de cada persona.
 - **Next.js 16.5.3.** `next` se declara también en la raíz, porque `eslint-config-next` lo busca ahí.
 - La página de la API usa `swagger-ui-dist`: `swagger-ui-react` no acepta React 19.
 - El mapa usa Esri: CARTO exige una clave desde 2025. La ubicación por IP usa geojs e ipwho.is:

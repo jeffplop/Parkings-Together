@@ -1,4 +1,8 @@
+import { preconnect } from 'react-dom';
 import MapaCliente from '../../src/components/mapa/MapaCliente';
+import { MAP_TILES_URL } from '../../src/lib/mapTiles';
+
+const teselas = MAP_TILES_URL.replace('{s}', 'a');
 
 export const metadata = {
   title: 'Mapa de estacionamientos en Chile',
@@ -8,5 +12,8 @@ export const metadata = {
 };
 
 export default function PaginaMapa() {
+  // Lo que más se demora es el mapa: se conecta desde ya con quien da las calles y con quien dice dónde estás.
+  if (URL.canParse(teselas)) preconnect(new URL(teselas).origin);
+  preconnect('https://get.geojs.io', { crossOrigin: 'anonymous' });
   return <MapaCliente />;
 }

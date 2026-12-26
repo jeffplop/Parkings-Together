@@ -60,9 +60,13 @@ export default function Mapa({ centro = null, ubicacion = null, radio = null, lu
   const mover = useEffectEvent((vista) => onMover?.(vista));
 
   const montar = useCallback((nodo) => {
-    const m = L.map(nodo, { zoomControl: false, scrollWheelZoom: !incrustado, dragging: !(incrustado && L.Browser.mobile) }).setView([-33.4489, -70.6693], 12);
+    const m = L.map(nodo, {
+      zoomControl: false,
+      maxZoom: MAP_TILES_OPTIONS.maxZoom, // lo exige el grupo de pines, que se agrega antes que las calles
+      scrollWheelZoom: !incrustado,
+      dragging: !(incrustado && L.Browser.mobile),
+    }).setView([-33.4489, -70.6693], 12);
     L.control.zoom({ position: 'topright', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(m);
-    L.tileLayer(MAP_TILES_URL, MAP_TILES_OPTIONS).addTo(m);
     grupo.current = L.markerClusterGroup({ maxClusterRadius: 50, showCoverageOnHover: false, iconCreateFunction: iconoDeGrupo, animate: !sinMovimiento() }).addTo(m);
     pines.current = new Map();
     const tamano = new ResizeObserver(() => m.invalidateSize());
@@ -75,12 +79,14 @@ export default function Mapa({ centro = null, ubicacion = null, radio = null, lu
     };
   }, [incrustado]);
 
-  // Encuadra la zona de búsqueda.
+  // Encuadra la zona de búsqueda. La primera vez parte ahí mismo, sin volar desde Santiago.
+  const encuadrado = useRef(null);
   useEffect(() => {
     if (!mapa || !centro || radio === null) return undefined;
     const punto = [centro.lat, centro.lng];
     const zona = L.circle(punto, { radius: radio * 1000, color: '#60a5fa', weight: 1, dashArray: '4 6', fillColor: '#3b82f6', fillOpacity: 0.06, interactive: false }).addTo(mapa);
-    mapa.flyToBounds(zona.getBounds(), { duration: 0.8, animate: !sinMovimiento() });
+    mapa.flyToBounds(zona.getBounds(), { duration: 0.8, animate: encuadrado.current === mapa && !sinMovimiento() });
+    encuadrado.current = mapa;
     mover(null);
     const destino = centro.nombre && L.marker(punto, { icon: icono(elemento('i', 'pt-destino fa-solid fa-location-dot')), interactive: false, keyboard: false }).addTo(mapa);
     return () => {
@@ -88,6 +94,11 @@ export default function Mapa({ centro = null, ubicacion = null, radio = null, lu
       if (destino) destino.remove();
     };
   }, [mapa, centro, radio]);
+
+  // Las calles van después del encuadre: si ya se sabe qué zona mostrar, no se descargan antes las de otra.
+  useEffect(() => {
+    if (mapa) L.tileLayer(MAP_TILES_URL, MAP_TILES_OPTIONS).addTo(mapa);
+  }, [mapa]);
 
   // En una búsqueda nacional encuadra los resultados.
   const ids = radio === null ? lugares.map((p) => p.id).join() : '';
