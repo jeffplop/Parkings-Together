@@ -382,9 +382,9 @@ paths:
         | `action` | Quién | Qué hace |
         | --- | --- | --- |
         | `confirmar` | Anfitrión | Acepta una reserva pendiente. |
-        | `llegada` | Anfitrión | El vehículo llegó: pasa a `activa`. |
-        | `cobrado` | Anfitrión | Recibió el efectivo. |
-        | `completar` | Ambos | La termina. El conductor, solo después de la hora de término. |
+        | `llegada` | Anfitrión | El vehículo llegó: pasa a `activa`. Desde 15 minutos antes de la hora. |
+        | `cobrado` | Anfitrión | Recibió el efectivo. Con `monto`, solo si es lo que vale la reserva. |
+        | `completar` | Ambos | La termina. El conductor, después de la hora de término; el anfitrión, desde 15 minutos después de la de inicio. |
         | `cancelar` | Ambos | La cancela y, si corresponde, devuelve el dinero. |
         | `reprogramar` | Conductor | Cambia el horario. Si ya está pagada, la duración no puede cambiar. |
         | `calificar` | Conductor | Nota de 1 a 5, con la reserva terminada. |
@@ -399,6 +399,7 @@ paths:
               properties:
                 action: { type: string, enum: [confirmar, llegada, cobrado, completar, cancelar, reprogramar, calificar] }
                 reserva_id: { type: string, format: uuid }
+                monto: { type: integer, description: Para `cobrado`. Lo que recibió. }
                 fecha_inicio: { type: string, format: date-time, description: Para `reprogramar`. }
                 fecha_fin: { type: string, format: date-time, description: Para `reprogramar`. }
                 calificacion: { type: integer, minimum: 1, maximum: 5, description: Para `calificar`. }

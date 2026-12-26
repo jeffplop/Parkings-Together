@@ -15,8 +15,8 @@ pendiente ──▶ confirmada ──▶ activa ──▶ completada
 | --- | --- | --- |
 | `pendiente` | Falta el pago, o que el anfitrión la acepte | Al reservar |
 | `confirmada` | La plaza es de esa persona | La acepta el anfitrión, o se paga con tarjeta. Si el lugar no tiene anfitrión, al reservar |
-| `activa` | El auto está ahí | El anfitrión registra la llegada, desde dos horas antes |
-| `completada` | Terminó | El anfitrión registra la salida, desde que empieza o llegó el auto; o pasó la hora de término |
+| `activa` | El auto está ahí | El anfitrión registra la llegada, desde 15 minutos antes |
+| `completada` | Terminó | El anfitrión registra la salida, cuando ya no se puede cancelar con devolución; o pasó la hora de término |
 | `cancelada` | Se canceló | Cualquiera de los dos, antes de que empiece a usarse |
 
 La base no cambia sola el estado cuando pasa la hora. Al consultar la lista, las que ya terminaron se
@@ -59,7 +59,8 @@ Antes de confirmar, la pantalla dice cuánto se devuelve. Lo pagado en efectivo 
 
 El conductor puede mover una reserva que no ha empezado si la plaza está libre en el horario nuevo.
 Si ya la pagó cambia la hora, pero no la duración ni el precio. Sin pagar, se cobra la tarifa de hoy y
-vuelve a quedar por confirmar.
+vuelve a quedar por confirmar. Si además pasaron los 20 minutos para pagarla, tiene que pagarla antes:
+al quedar por confirmar se liberaría sola.
 
 ## Qué ve cada uno
 

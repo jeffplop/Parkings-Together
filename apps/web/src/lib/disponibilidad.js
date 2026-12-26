@@ -37,11 +37,16 @@ export async function plazasEnHorario(bd, estacionamiento, { inicio, fin, usuari
   const error = reservas.error || retenciones.error;
   if (error) throw error;
 
-  return plazasDe(estacionamiento, {
-    reservadas: new Set(reservas.data.filter((r) => r.id !== excepto).map((r) => r.spot_label)),
+  const otras = reservas.data.filter((r) => r.id !== excepto);
+  const plazas = plazasDe(estacionamiento, {
+    reservadas: new Set(otras.map((r) => r.spot_label)),
     retenidas: new Set(retenciones.data.filter((l) => l.user_id !== usuario).map((l) => l.spot_label)),
     llegaAhora: llegaAhora(inicio),
   });
+  // Una reserva sin plaza asignada también ocupa cupo: si no alcanza para ella, no queda ninguna.
+  const sinPlaza = otras.filter((r) => !r.spot_label).length;
+  const libres = plazas.filter((p) => p.estado === 'libre').length;
+  return libres > sinPlaza ? plazas : plazas.map((p) => (p.estado === 'libre' ? { ...p, estado: 'reservada' } : p));
 }
 
 /**

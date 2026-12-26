@@ -43,6 +43,7 @@ const ATAQUES = [
   ['reservar gratis un lugar que cobra por día', LUIS, `SELECT 1 FROM (${reservar(PATIO, '1 hour', '2 days')}) r WHERE precio_total = 0`],
   ['reservar un lugar que no recibe reservas', LUIS, reservar(CERRADO, '1 hour', '2 hours')],
   ['ocupar un lugar por un año', LUIS, reservar(DEMO, '1 hour', '365 days')],
+  ['reservar unos segundos, que se redondean a gratis', LUIS, reservar(DEMO, '1 hour', '1 hour 20 seconds')],
   ['ocupar un lugar sin decir hasta cuándo', LUIS, `SELECT * FROM reservar_estacionamiento(${CASA})`],
   ['terminar una reserva antes de ir', LUIS, `SELECT * FROM completar_reserva('${PAGADA}')`],
   ['terminar una reserva pagada antes de que empiece', ANA, `SELECT * FROM completar_reserva('${PAGADA}')`],
@@ -118,6 +119,15 @@ describe('la web sigue funcionando', () => {
 
   test('la anfitriona puede terminar una reserva cuando el auto se va antes', async () => {
     assert.equal(await consigue(ahora, ANA, `SELECT * FROM completar_reserva('${EN_CURSO}')`), true);
+  });
+
+  test('y no puede mientras todavía se pueda cancelar con devolución, aunque el auto ya haya llegado', async () => {
+    const poner = (estado, inicio) => servidor(ahora, "UPDATE reservas SET estado = $2, fecha_inicio = now() + $3::interval WHERE id = $1", [EN_CURSO, estado, inicio]);
+    for (const [inicio, puede] of [['10 minutes', false], ['-14 minutes', false], ['-16 minutes', true]]) {
+      await poner('activa', inicio);
+      assert.equal(await consigue(ahora, ANA, `SELECT * FROM completar_reserva('${EN_CURSO}')`), puede, inicio);
+    }
+    await poner('confirmada', '-1 hour');
   });
 
   test('un lugar sin anfitrión confirma solo', async () => {

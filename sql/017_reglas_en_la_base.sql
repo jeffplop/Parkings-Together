@@ -146,6 +146,8 @@ AS $$
 BEGIN
   IF inicio IS NULL OR fin IS NULL THEN RAISE EXCEPTION 'Faltan las fechas de la reserva'; END IF;
   IF fin <= inicio THEN RAISE EXCEPTION 'La salida tiene que ser después de la llegada'; END IF;
+  -- Menos que eso se redondea a cero minutos, y saldría gratis.
+  IF fin < inicio + interval '1 minute' THEN RAISE EXCEPTION 'Una reserva dura al menos un minuto'; END IF;
   -- Cinco minutos de margen: el reloj del teléfono puede estar un poco atrasado.
   IF inicio < now() - interval '5 minutes' THEN RAISE EXCEPTION 'La reserva no puede comenzar en el pasado'; END IF;
   IF fin > inicio + interval '31 days' THEN RAISE EXCEPTION 'Una reserva puede durar 31 días como máximo'; END IF;
@@ -259,9 +261,9 @@ BEGIN
   IF v_uid IS DISTINCT FROM v_anfitrion AND v_reserva.fecha_fin > now() THEN
     RAISE EXCEPTION 'Podrás darla por terminada cuando pase la hora de salida';
   END IF;
-  -- Y el anfitrión, antes de que empiece, solo para que no se pueda cancelar con devolución.
-  IF v_reserva.estado = 'confirmada' AND v_reserva.fecha_inicio > now() THEN
-    RAISE EXCEPTION 'Esta reserva todavía no empieza';
+  -- Y el anfitrión, mientras se pueda cancelar con devolución, dejaría a quien pagó sin esa opción.
+  IF v_uid IS NOT DISTINCT FROM v_anfitrion AND now() <= v_reserva.fecha_inicio + interval '15 minutes' THEN
+    RAISE EXCEPTION 'Podrás darla por terminada desde 15 minutos después de la hora de llegada';
   END IF;
 
   UPDATE public.reservas SET estado = 'completada' WHERE id = p_reserva_id RETURNING * INTO v_reserva;

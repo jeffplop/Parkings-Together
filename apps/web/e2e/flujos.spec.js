@@ -183,6 +183,25 @@ test.describe('anfitrión', () => {
     await expect(page.getByText('Reserva confirmada.')).toBeVisible();
     expect(enviados(servidor, 'PATCH /api/reservas/manage')).toEqual([expect.objectContaining({ action: 'confirmar' })]);
   });
+
+  test('si la reserva cambió de precio, el efectivo no se anota y el botón se pone al día', async ({ page, servidor }) => {
+    await abrir(page, '/reservas?recibidas=1');
+    const recibi = page.getByRole('button', { name: /^Recibí los/ });
+    await expect(recibi).toHaveText('Recibí los $3.000');
+    const { data, ...resto } = API['GET /api/reservas/manage'](new URLSearchParams('scope=arrendador'));
+    servidor.api['GET /api/reservas/manage'] = () => ({ ...resto, data: data.map((r) => ({ ...r, precio_total: 6000 })) });
+    servidor.api['PATCH /api/reservas/manage'] = () => ({ success: false, error: 'Esta reserva cambió: ahora vale $6.000.' });
+    await recibi.click();
+    await expect(page.getByText('Esta reserva cambió: ahora vale $6.000.')).toBeVisible();
+    await expect(recibi).toHaveText('Recibí los $6.000');
+    expect(enviados(servidor, 'PATCH /api/reservas/manage')).toEqual([expect.objectContaining({ action: 'cobrado', monto: 3000 })]);
+  });
+
+  test('si el auto recién llegó, sabe desde cuándo puede registrar la salida', async ({ page }) => {
+    await abrir(page, '/reservas?recibidas=1');
+    await expect(page.getByText('Podrás darla por terminada desde 15 minutos después de la hora de llegada.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Registrar salida' })).toHaveCount(1); // la que llegó hace rato
+  });
 });
 
 test.describe('visitante', () => {

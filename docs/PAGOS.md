@@ -27,7 +27,8 @@ ya no acepta ese pago, el dinero se devuelve.
 Un pago con tarjeta confirma la reserva al instante. El anfitrión todavía puede cancelarla, y en ese
 caso se devuelve todo.
 
-El efectivo se anota cuando el anfitrión lo recibe, por lo que la reserva vale en ese momento.
+El efectivo se anota cuando el anfitrión lo recibe, por el monto que decía su botón. Si la reserva ya vale
+otra cosa, porque el conductor la alargó mientras tanto, no se anota y se le dice cuánto vale ahora.
 
 Una persona puede pagar en una pestaña y mover la reserva en otra, justo cuando el anfitrión recibe
 el efectivo. Cada pedido guarda lo suyo y después llama a `conciliar`, que aplica siempre la misma

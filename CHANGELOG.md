@@ -54,6 +54,8 @@ versionado de [SemVer](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE`.
 - **Las fracciones se cobran en proporción**, sin redondear hacia arriba, y quedarse menos nunca cuesta
   más que la hora o el día completo.
 - La comisión depende del plan del anfitrión: 15, 8 o 5 %. Es la misma que se publica y la que se cobra.
+- El anfitrión registra la llegada desde 15 minutos antes de la hora, y la salida cuando el conductor ya
+  no puede cancelar con devolución.
 - Se puede cancelar y recuperar todo hasta 15 minutos después de la hora de llegada. Una reserva sin
   pagar libera la plaza a los 20 minutos.
 - «Ranking» pasa a llamarse «Mejor evaluados» y solo cuenta reseñas de reservas terminadas.

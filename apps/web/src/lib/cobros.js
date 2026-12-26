@@ -447,8 +447,8 @@ function quedoAMedias(reserva, pagos) {
   if (!completos.length) return false;
   // Cancelada a tiempo se devuelve siempre. Después depende de quién canceló, y eso ya no se sabe.
   if (reserva.estado === 'cancelada') return correspondeDevolucion(reserva, { cancelaElConductor: true }, Date.parse(reserva.updated_at));
-  if (!ESTADOS_ACTIVOS.includes(reserva.estado)) return false;
-  return completos.length > 1 || reserva.estado === 'pendiente' || Boolean(noAcepta(reserva, completos[0].amount));
+  if (completos.length > 1) return true; // aunque ya haya terminado
+  return ESTADOS_ACTIVOS.includes(reserva.estado) && (reserva.estado === 'pendiente' || Boolean(noAcepta(reserva, completos[0].amount)));
 }
 
 /**

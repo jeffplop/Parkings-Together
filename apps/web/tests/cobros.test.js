@@ -685,11 +685,12 @@ describe('si algo cambia mientras se paga', () => {
       expect(transaccion.devuelto).toBe(2000);
     });
 
-    test('de dos pagos queda uno', async () => {
+    test.each([0, -240])('de dos pagos queda uno, aunque la reserva haya terminado (%i minutos)', async (minutos) => {
       bd.antesDe017 = true;
       await pagada();
+      if (minutos) Object.assign(bd.tablas.reservas[0], horario(minutos));
       bd.tablas.payments.push({ ...pagoDe(), id: 'zz', provider: 'mock', transaction_id: 'otro' });
-      expect(await abrirLista()).toMatchObject({ estado: 'confirmada', pago: 'pagada' });
+      expect(await abrirLista()).toMatchObject({ estado: minutos ? 'completada' : 'confirmada', pago: 'pagada' });
       expect(bd.tablas.payments.map((p) => p.status).sort()).toEqual(['completed', 'refunded']);
     });
 
@@ -975,8 +976,9 @@ describe('gestionar la reserva', () => {
   test('confirmar → llegada → completar → calificar → editar la reseña', async () => {
     const { id } = await reservaDeAna();
     expect((await accion(ANA, { action: 'llegada', reserva_id: id })).status).toBe(403);
-    for (const [como, action] of [[HUGO, 'confirmar'], [HUGO, 'llegada'], [HUGO, 'completar']]) {
-      expect((await accion(como, { action, reserva_id: id })).status).toBe(200);
+    for (const [action, minutos] of [['confirmar', 60], ['llegada', 10], ['completar', -16]]) {
+      Object.assign(bd.tablas.reservas[0], horario(minutos));
+      expect((await accion(HUGO, { action, reserva_id: id })).status).toBe(200);
     }
     const nota = (calificacion, extra) => accion(ANA, { action: 'calificar', reserva_id: id, calificacion, ...extra });
     expect((await nota(5)).status).toBe(200);
@@ -985,13 +987,20 @@ describe('gestionar la reserva', () => {
     expect(bd.tablas.reservas[0].calificacion).toBe(4);
   });
 
-  test('el anfitrión no puede dar por terminada una reserva antes de que empiece', async () => {
+  test('el anfitrión no la da por terminada mientras se pueda cancelar con devolución, aunque diga que llegó', async () => {
     const { id } = await reservaDeAna(horario(300));
     const hacer = async (como, action) => (await accion(como, { action, reserva_id: id })).status;
     await hacer(HUGO, 'confirmar');
     expect(await hacer(HUGO, 'llegada')).toBe(409);
     expect(await hacer(HUGO, 'completar')).toBe(409);
-    Object.assign(bd.tablas.reservas[0], horario(-30));
+    Object.assign(bd.tablas.reservas[0], horario(16));
+    expect(await hacer(HUGO, 'llegada')).toBe(409);
+    Object.assign(bd.tablas.reservas[0], horario(14));
+    expect(await hacer(HUGO, 'llegada')).toBe(200);
+    expect(await hacer(HUGO, 'completar')).toBe(409);
+    Object.assign(bd.tablas.reservas[0], horario(-14));
+    expect(await hacer(HUGO, 'completar')).toBe(409);
+    Object.assign(bd.tablas.reservas[0], horario(-16));
     expect(await hacer(ANA, 'completar')).toBe(409); // quien estaciona, cuando pasa la hora de salida
     expect(await hacer(HUGO, 'completar')).toBe(200);
   });
@@ -999,6 +1008,7 @@ describe('gestionar la reserva', () => {
   test('registrar la llegada no revive una reserva que se cancela en ese instante', async () => {
     const { id } = await reservaDeAna();
     await accion(HUGO, { action: 'confirmar', reserva_id: id });
+    Object.assign(bd.tablas.reservas[0], horario(10));
     bd.antesDeGuardar = () => { bd.tablas.reservas[0].estado = 'cancelada'; };
     expect((await accion(HUGO, { action: 'llegada', reserva_id: id })).status).toBe(409);
     expect(bd.tablas.reservas[0].estado).toBe('cancelada');
@@ -1011,6 +1021,50 @@ describe('gestionar la reserva', () => {
     expect(bd.tablas.reservas[0].precio_total).toBe(2000);
     expect((await mover(ANA)).status).toBe(200);
     expect(bd.tablas.reservas[0]).toMatchObject({ precio_total: 5000, duration_hours: 5 });
+  });
+
+  test.each([
+    ['un número', /requiere fecha_inicio/, { fecha_inicio: 2027, fecha_fin: '2027-01-01T02:00:00Z' }],
+    ['una fecha imposible', /requiere fecha_inicio/, { fecha_inicio: 'mañana', fecha_fin: 'pasado' }],
+    ['veinte segundos', /al menos un minuto/, { ...horario(300), fecha_fin: new Date(Date.now() + 300 * MINUTO + 20_000).toISOString() }],
+  ])('no la mueve con %s', async (_que, motivo, fechas) => {
+    const { id } = await reservaDeAna();
+    const antes = { ...bd.tablas.reservas[0] };
+    const movida = await accion(ANA, { action: 'reprogramar', reserva_id: id, ...fechas });
+    expect([movida.status, movida.datos.error]).toEqual([400, expect.stringMatching(motivo)]);
+    expect(bd.tablas.reservas[0]).toEqual(antes);
+  });
+
+  test('una confirmada sin pagar no se mueve si al quedar por confirmar se perdería', async () => {
+    const { id } = await reservaDeAna();
+    await accion(HUGO, { action: 'confirmar', reserva_id: id });
+    bd.tablas.reservas[0].created_at = new Date(Date.now() - 21 * MINUTO).toISOString();
+    const mover = () => accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(300, 2) });
+    const movida = await mover();
+    expect([movida.status, movida.datos.error]).toEqual([409, expect.stringMatching(/Págala antes/)]);
+    await llamar(pagar, { como: ANA, cuerpo: { reserva_id: id } }); // elige pagar al llegar
+    expect((await mover()).status).toBe(200);
+  });
+
+  test('una reserva sin plaza asignada también ocupa cupo', async () => {
+    const { id, estacionamiento_id } = await reservaDeAna();
+    const lugar = bd.tablas.estacionamientos.find((e) => e.id === estacionamiento_id);
+    bd.tablas.reservas.push({ ...bd.tablas.reservas[0], id: 'otra', conductor_id: 'beto', spot_label: null, ...horario(600, 2) });
+    const mover = () => accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(600, 2) });
+    lugar.total_spots = 1;
+    expect((await mover()).status).toBe(409);
+    lugar.total_spots = 2;
+    expect((await mover()).status).toBe(200);
+  });
+
+  test('si el anfitrión recibió lo que valía antes, no se anota', async () => {
+    const { id } = await reservaDeAna();
+    await llamar(pagar, { como: ANA, cuerpo: { reserva_id: id } });
+    await accion(ANA, { action: 'reprogramar', reserva_id: id, ...horario(60, 5) });
+    const cobrar = (monto) => accion(HUGO, { action: 'cobrado', reserva_id: id, monto });
+    const cobrado = await cobrar(2000);
+    expect([cobrado.status, cobrado.datos.error]).toEqual([409, expect.stringMatching(/ahora vale \$5\.000/)]);
+    expect((await cobrar(5000)).status).toBe(200);
   });
 
   test('no se mueve en un lugar que ya no recibe reservas', async () => {

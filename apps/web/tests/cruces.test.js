@@ -203,7 +203,7 @@ describe('el dinero de una reserva', () => {
     ])('%s + %s %j', probar, 60_000);
 
     test('cancelar tarde no se devuelve, aunque en ese instante pida pagar de nuevo', async () => {
-      await preparar({ pagada: true, estado: 'activa' });
+      await preparar({ pagada: true });
       reservaDe(ANA).fecha_inicio = enMinutos(-20);
       const pedidos = { cancelar: PEDIDOS['cancelar (conductora)'], pagar: PEDIDOS['pagar de nuevo'] };
       await siempreBien(pedidos, () => (estadoDePago(bd.tablas.payments[0]) === 'completed' ? [] : ['se devolvió']));

@@ -64,6 +64,7 @@ const RECIBIDAS = [
   reserva(7, 'pendiente', 120, 2, { pago: 'efectivo', medio: 'efectivo', estacionamiento: propio, conductor: 'Diego M.' }),
   reserva(8, 'confirmada', -10, 2, { pago: 'pagada', medio: 'webpay', estacionamiento: propio, conductor: 'Paula S.', spot_label: 'A1' }),
   reserva(9, 'activa', -100, 2, { pago: 'efectivo', medio: 'efectivo', estacionamiento: propio, conductor: 'Iván T.', spot_label: 'A3' }),
+  reserva(10, 'activa', -5, 1, { pago: 'pagada', medio: 'webpay', estacionamiento: propio, conductor: 'Sara V.', spot_label: 'A4' }),
 ];
 
 const bien = (data, extra) => ({ success: true, data, ...extra });

@@ -43,6 +43,8 @@ export function validarVentanaReserva(inicio, fin, ahora = Date.now()) {
   if (f <= ini) {
     return { ok: false, error: 'La fecha de término debe ser posterior a la de inicio.' };
   }
+  // Menos que eso se redondea a cero minutos, y saldría gratis.
+  if (f - ini < MINUTO) return { ok: false, error: 'Una reserva dura al menos un minuto.' };
   // Tolerancia de 60 s por desfase de reloj cliente/servidor.
   if (ini < ahora - MINUTO) {
     return { ok: false, error: 'La reserva no puede comenzar en el pasado.' };
@@ -104,24 +106,30 @@ export function validarAnticipacion(inicio, dias, ahora = Date.now()) {
   return { ok: false, error: `Con tu plan puedes reservar hasta con ${dias} días de anticipación.` };
 }
 
+/** Hasta cuándo puede cancelar quien reservó y recuperar todo. */
+const finDeLaGracia = ({ fecha_inicio }) => Date.parse(fecha_inicio) + MINUTOS_DE_GRACIA * MINUTO;
+
 /** ¿Se devuelve el dinero si se cancela ahora? Ver POLITICA_CANCELACION. */
 export function correspondeDevolucion(reserva, { cancelaElConductor }, ahora = Date.now()) {
-  return !cancelaElConductor || ahora <= Date.parse(reserva.fecha_inicio) + MINUTOS_DE_GRACIA * MINUTO;
-}
-
-/** ¿Se puede registrar la llegada del auto? Solo de una reserva confirmada, desde dos horas antes. */
-export function puedeLlegar({ estado, fecha_inicio }, ahora = Date.now()) {
-  return estado === 'confirmada' && Date.parse(fecha_inicio) - ahora < 120 * MINUTO;
+  return !cancelaElConductor || ahora <= finDeLaGracia(reserva);
 }
 
 /**
- * Por qué todavía no se puede dar por terminada, o null si ya se puede. El anfitrión puede
- * desde que empieza o desde que llegó el auto: antes, dejaría a quien pagó sin cómo cancelar.
- * El conductor, cuando pasa la hora: si no, podría dejar una reseña sin haber ido.
+ * ¿Se puede registrar la llegada del auto? Solo de una reserva confirmada, desde 15 minutos antes:
+ * con más tiempo se podría usar la plaza y después cancelar con devolución.
  */
-export function impedimentoParaTerminar({ estado, fecha_inicio, fecha_fin }, { esAnfitrion }, ahora = Date.now()) {
-  if (!esAnfitrion) return Date.parse(fecha_fin) > ahora ? 'Podrás darla por terminada cuando pase la hora de salida.' : null;
-  return estado === 'confirmada' && Date.parse(fecha_inicio) > ahora ? 'Esta reserva todavía no empieza.' : null;
+export function puedeLlegar({ estado, fecha_inicio }, ahora = Date.now()) {
+  return estado === 'confirmada' && Date.parse(fecha_inicio) - ahora <= MINUTOS_DE_GRACIA * MINUTO;
+}
+
+/**
+ * Por qué todavía no se puede dar por terminada, o null si ya se puede. El anfitrión, mientras se
+ * pueda cancelar con devolución, no: dejaría a quien pagó sin esa opción. El conductor, cuando
+ * pasa la hora: si no, podría dejar una reseña sin haber ido.
+ */
+export function impedimentoParaTerminar(reserva, { esAnfitrion }, ahora = Date.now()) {
+  if (!esAnfitrion) return Date.parse(reserva.fecha_fin) > ahora ? 'Podrás darla por terminada cuando pase la hora de salida.' : null;
+  return ahora <= finDeLaGracia(reserva) ? `Podrás darla por terminada desde ${MINUTOS_DE_GRACIA} minutos después de la hora de llegada.` : null;
 }
 
 /** Momento en que se libera una reserva sin pagar, o null si no corresponde. */
@@ -129,6 +137,12 @@ export function limiteDePago(reserva) {
   if (reserva.estado !== 'pendiente' || reserva.pago || !(Number(reserva.precio_total) > 0)) return null;
   return new Date(Date.parse(reserva.created_at) + MINUTOS_PARA_PAGAR * MINUTO);
 }
+
+/**
+ * Una fecha que mandó el navegador, en ISO, o null si no sirve. Solo texto: el número 2027 es un año
+ * para `Date.parse` y unos milisegundos para `new Date`.
+ */
+export const leerFecha = (valor) => (typeof valor === 'string' && !Number.isNaN(Date.parse(valor)) ? new Date(valor).toISOString() : null);
 
 /** Duración en minutos enteros, que es como se cobra. */
 export const duracionEnMinutos = (inicio, fin) => Math.round((Date.parse(fin) - Date.parse(inicio)) / MINUTO);

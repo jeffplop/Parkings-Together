@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { api, mensajeDeError } from '../../lib/api';
 import { pesos } from '../../lib/formato';
-import { estadoVisible, puedeLlegar } from '../../lib/reservas';
+import { estadoVisible, impedimentoParaTerminar, puedeLlegar } from '../../lib/reservas';
 import ui from '../ui/ui.module.css';
 import CancelarReserva from './CancelarReserva';
 import s from './reservas.module.css';
@@ -21,7 +21,7 @@ function accionesPosibles(reserva, estado, ahora) {
   const lista = [];
   if (estado === 'pendiente' && (reserva.pago || gratis)) lista.push('confirmar');
   if (puedeLlegar({ ...reserva, estado }, ahora)) lista.push('llegada');
-  if (estado === 'activa') lista.push('completar');
+  if (estado === 'activa' && !impedimentoParaTerminar(reserva, { esAnfitrion: true }, ahora)) lista.push('completar');
   if (reserva.pago === 'efectivo' && ['confirmada', 'activa', 'completada'].includes(estado)) lista.push('cobrado');
   return lista;
 }
@@ -36,19 +36,21 @@ export default function AccionesAnfitrion({ reserva, ahora, onCambio }) {
   const [cancelando, setCancelando] = useState(false);
   const estado = estadoVisible(reserva, ahora);
   const posibles = accionesPosibles(reserva, estado, ahora);
+  const espera = estado === 'activa' && impedimentoParaTerminar(reserva, { esAnfitrion: true }, ahora);
 
   async function hacer(accion) {
     setEnCurso(accion);
-    const res = await api.reservas[accion](reserva.id);
+    const res = await (accion === 'cobrado' ? api.reservas.cobrado(reserva.id, reserva.precio_total) : api.reservas[accion](reserva.id));
     setEnCurso(null);
-    if (!res.success) return toast.error(mensajeDeError(res));
-    toast.success(ACCIONES[accion].hecho);
-    return onCambio();
+    if (res.success) toast.success(ACCIONES[accion].hecho);
+    else toast.error(mensajeDeError(res));
+    onCambio(); // si no se pudo, puede ser porque la reserva cambió
   }
 
   return (
     <>
       {estado === 'pendiente' && posibles.length === 0 && <p className={s.nota}>Esperando el pago del conductor. Si no paga, la plaza se libera sola.</p>}
+      {espera && <p className={s.nota}>{espera}</p>}
       {posibles.map((accion, i) => (
         <button
           key={accion}

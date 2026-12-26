@@ -133,7 +133,8 @@ export const api = {
     verificar: (id) => pedir(`${RESERVAS}/verificar${consulta({ r: id })}`),
     confirmar: (id) => gestionar('confirmar', id),
     llegada: (id) => gestionar('llegada', id),
-    cobrado: (id) => gestionar('cobrado', id),
+    /** `monto` es lo que decía el botón: si la reserva ya vale otra cosa, no se anota. */
+    cobrado: (id, monto) => gestionar('cobrado', id, { monto }),
     completar: (id) => gestionar('completar', id),
     cancelar: (id) => gestionar('cancelar', id),
     reprogramar: (id, fecha_inicio, fecha_fin) => gestionar('reprogramar', id, { fecha_inicio, fecha_fin }),
