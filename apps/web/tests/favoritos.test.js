@@ -13,7 +13,7 @@ let bd;
 
 beforeEach(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'clave-de-prueba';
-  bd = crearBd({ estacionamientos: [{ id: 1, nombre: 'Casa', precio_hora: 1500, direccion: 'Calle Falsa 123' }, { id: 2, nombre: 'Patio' }] });
+  bd = crearBd({ estacionamientos: [{ id: 1, nombre: 'Casa', precio_hora: 1500, direccion: 'Calle Falsa 123', activo: true }, { id: 2, nombre: 'Patio', activo: false }] });
   __m.bd = bd;
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -44,9 +44,15 @@ test('un favorito que se dejó de publicar conserva su nombre', async () => {
   expect(await ver(ANA)).toMatchObject([{ estacionamiento: { nombre: 'Casa', activo: false } }]);
 });
 
+test('un lugar oculto no se puede marcar para averiguar su nombre', async () => {
+  expect((await marcar(EVA, 2)).status).toBe(404);
+  expect(bd.tablas.favoritos).toEqual([]);
+});
+
 test('explica qué falta', async () => {
   for (const ruta of [listar, agregar, quitar]) expect((await llamar(ruta, { metodo: ruta === listar ? 'GET' : 'POST', cuerpo: ruta === listar ? undefined : {} })).status).toBe(401);
   for (const id of [undefined, 'uno', -1, 1.5]) expect((await marcar(ANA, id)).status).toBe(400);
-  bd.fallas.push({ tabla: 'favoritos', accion: 'insert', error: { code: '23503', message: 'foreign key' } });
   expect((await marcar(ANA, 999)).status).toBe(404);
+  bd.fallas.push({ tabla: 'favoritos', accion: 'insert', error: { code: '23503', message: 'foreign key' } });
+  expect((await marcar(ANA, 1)).status).toBe(404); // se eliminó en ese instante
 });

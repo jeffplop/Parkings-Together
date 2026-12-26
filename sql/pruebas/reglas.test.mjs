@@ -84,6 +84,8 @@ describe('la web sigue funcionando', () => {
     await como(ahora, LUIS, guardar);
     assert.equal((await como(ahora, LUIS, 'SELECT id FROM favoritos')).length, 1);
     assert.equal((await como(ahora, EVA, 'SELECT id FROM favoritos')).length, 0);
+    const [{ id: oculto }] = await servidor(ahora, "SELECT id FROM estacionamientos WHERE nombre = 'Cerrado'");
+    await assert.rejects(como(ahora, EVA, `INSERT INTO favoritos (user_id, estacionamiento_id) VALUES ('${EVA}', ${oculto})`), { code: '42501' });
   });
 
   test('una cuenta nueva recibe su perfil', async () => {

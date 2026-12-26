@@ -47,6 +47,10 @@ export async function GET(request) {
 
 export async function POST(request) {
   return conSesion(request, async ({ db, user }, estacionamiento_id) => {
+    // GET muestra el nombre de un lugar oculto a quien ya lo tenía: no basta con marcarlo ahora.
+    const { data: lugar, error: errorLugar } = await db.from('estacionamientos').select('id').eq('id', estacionamiento_id).eq('activo', true).maybeSingle();
+    if (errorLugar) return serverError(request, errorLugar, { data: [] });
+    if (!lugar) return fallo(404, 'Ese estacionamiento ya no está publicado.');
     const { error } = await db
       .from('favoritos')
       .upsert({ user_id: user.id, estacionamiento_id }, { onConflict: 'user_id,estacionamiento_id', ignoreDuplicates: true });

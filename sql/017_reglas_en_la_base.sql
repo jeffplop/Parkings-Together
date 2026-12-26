@@ -507,8 +507,10 @@ CREATE POLICY cambiar_el_propio ON public.perfiles FOR UPDATE TO authenticated
   USING (id = (SELECT auth.uid())) WITH CHECK (id = (SELECT auth.uid()));
 CREATE POLICY los_propios ON public.vehiculos FOR ALL TO authenticated
   USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));
+-- Se marca solo lo publicado: el servidor muestra el nombre de un favorito aunque se oculte después.
 CREATE POLICY los_propios ON public.favoritos FOR ALL TO authenticated
-  USING (user_id = (SELECT auth.uid())) WITH CHECK (user_id = (SELECT auth.uid()));
+  USING (user_id = (SELECT auth.uid()))
+  WITH CHECK (user_id = (SELECT auth.uid()) AND estacionamiento_id IN (SELECT e.id FROM public.estacionamientos e WHERE e.activo));
 CREATE POLICY ver_hechas_y_recibidas ON public.reservas FOR SELECT TO authenticated USING (
   conductor_id = (SELECT auth.uid())
   OR estacionamiento_id IN (SELECT e.id FROM public.estacionamientos e WHERE e.user_id = (SELECT auth.uid()))
