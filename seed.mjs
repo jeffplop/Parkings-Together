@@ -1,54 +1,33 @@
+// Crea dos cuentas para probar, una que arrienda y otra que reserva, en el proyecto de
+// Supabase configurado en apps/web/.env.local.
+//
+//   node seed.mjs [contraseña]     Sin contraseña, inventa una y la muestra.
+
+import { randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
-dotenv.config({ path: './apps/web/.env.local' });
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const PRODUCCION = 'obthriistwvcutjfrksh';
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.error("Faltan variables de entorno NEXT_PUBLIC_SUPABASE_URL o NEXT_PUBLIC_SUPABASE_ANON_KEY en apps/web/.env");
+dotenv.config({ path: 'apps/web/.env.local', quiet: true });
+const { NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_ANON_KEY: clave } = process.env;
+
+function salir(motivo) {
+  console.error(motivo);
   process.exit(1);
 }
+if (!url || !clave) salir('Faltan NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY en apps/web/.env.local.');
+if (url.includes(PRODUCCION)) salir('Ese es el proyecto de producción. Usa uno de pruebas (ver sql/README.md).');
 
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
+const contrasena = process.argv[2] ?? randomBytes(9).toString('base64url');
+const cuentas = [
+  { email: 'arrendador@example.com', nombre: 'Arrendador de prueba', rol: 'arrendador' },
+  { email: 'conductor@example.com', nombre: 'Conductor de prueba', rol: 'cliente' },
+];
 
-async function seed() {
-  console.log("Creando cuentas de prueba en Supabase...");
-
-  const testAccounts = [
-    { email: 'arrendador@test.com', password: 'password123', nombre: 'Arrendador Test', rol: 'arrendador' },
-    { email: 'usuario@test.com', password: 'password123', nombre: 'Conductor Test', rol: 'cliente' }
-  ];
-
-  for (const account of testAccounts) {
-    const { data, error } = await supabase.auth.signUp({
-      email: account.email,
-      password: account.password,
-      options: {
-        data: {
-          nombre: account.nombre,
-          rol: account.rol
-        }
-      }
-    });
-
-    if (error) {
-      console.error(`❌ Error al crear cuenta ${account.email}:`, error.message);
-    } else {
-      console.log(`✅ Cuenta creada: ${account.email} / ${account.password} (Rol: ${account.rol})`);
-      
-      // Insert profile explicitly in seed just in case trigger fails
-      if (data?.user) {
-        await supabase.from('perfiles').insert({
-          id: data.user.id,
-          nombre: account.nombre,
-          rol: account.rol
-        }).select();
-      }
-    }
-  }
-
-  console.log("Proceso terminado.");
+const supabase = createClient(url, clave, { auth: { persistSession: false } });
+for (const { email, nombre, rol } of cuentas) {
+  // El perfil lo crea la base con estos datos.
+  const { error } = await supabase.auth.signUp({ email, password: contrasena, options: { data: { nombre, rol } } });
+  console.log(error ? `No se creó ${email}: ${error.message}` : `Creada ${email}, contraseña ${contrasena}`);
 }
-
-seed();

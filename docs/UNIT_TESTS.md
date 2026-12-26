@@ -1,4 +1,7 @@
 # Pruebas Unitarias — Parkings Together
+
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`apps/web/README.md`](../apps/web/README.md#pruebas).
+
 ### Guía práctica: cómo ejecutarlas, generar la cobertura y qué mostrarle al profesor
 
 > **Estado real (verificado):** **66 pruebas, 66/66 passing** ·

@@ -1,5 +1,7 @@
 # Diagnóstico de Producción — Parking-s-Together
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`docs/OPERACION.md`](OPERACION.md).
+
 Fecha: 2026-06-02
 Alcance: Prioridad Crítica #1 (estacionamientos no se muestran en Vercel) + Seguridad.
 
@@ -66,15 +68,9 @@ previa (`.env*.local`) no lo retiró del índice una vez ya estaba versionado.
 - `.gitignore` reforzado: ignora `.env` y `.env.*`, exceptuando `.env.example`.
 - Añadida plantilla **`apps/web/.env.example`** sin secretos.
 
-### Acción OBLIGATORIA pendiente (no automatizable desde aquí)
-**Rotar inmediatamente la `SUPABASE_SERVICE_ROLE_KEY`** (y preferiblemente la
-anon key) en el panel de Supabase → Settings → API, porque la clave ya estuvo
-expuesta en el historial de git. Untrackear no borra el historial: la clave
-sigue siendo recuperable de commits anteriores hasta que se rote.
-
-### Riesgo
-Acceso administrativo total a la base de datos por cualquiera con acceso al repo
-o a su historial. Severidad: **crítica**.
+### Después
+Una clave que pasó por git se da por perdida y se cambia. Los pasos están en
+[OPERACION.md](OPERACION.md#rotar-las-claves-de-supabase).
 
 ---
 

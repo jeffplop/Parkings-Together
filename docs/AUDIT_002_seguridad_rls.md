@@ -1,5 +1,7 @@
 # AUDITORÍA #002 — Seguridad y RLS
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`docs/SEGURIDAD.md`](SEGURIDAD.md).
+
 Fecha: 2026-06-01
 Alcance: módulo auth, manejo de secretos, CORS, autorización de endpoints y
 políticas RLS de todas las tablas. Correcciones en `sql/004_security_hardening.sql`
@@ -78,9 +80,9 @@ Severidad: 🔴 Crítica · 🟠 Alta · 🟡 Media · ⚪ Baja
 
 - **Problema.** `SUPABASE_SERVICE_ROLE_KEY` figura en `apps/web/.env.local`. El web ya no
   la necesita tras el FIX #001.
-- **Acción.** No definir esta variable en el proyecto web de Vercel. (El `.env.local` está
-  en `.gitignore`, por lo que no se ha filtrado al repositorio.) Si alguna vez se subió a un
-  repositorio o log, **rotarla** desde el panel de Supabase.
+- **Corrección (diciembre de 2026).** La recomendación original, no definirla, ya no vale: es
+  obligatoria en el servidor web (Production y Preview) y nunca lleva el prefijo `NEXT_PUBLIC_`.
+  Cómo rotarla: [OPERACION.md](OPERACION.md#rotar-las-claves-de-supabase).
 
 ## ⚪ H. `rol` guardado en `localStorage` es manipulable
 
@@ -96,7 +98,7 @@ Severidad: 🔴 Crítica · 🟠 Alta · 🟡 Media · ⚪ Baja
 1. Ejecutar `sql/004_security_hardening.sql` completo en el SQL Editor de Supabase
    (es idempotente; se puede correr más de una vez).
 2. Desplegar el web con el route handler de reservas actualizado.
-3. En Vercel, no definir `SUPABASE_SERVICE_ROLE_KEY` en el proyecto web.
+3. ~~En Vercel, no definir `SUPABASE_SERVICE_ROLE_KEY` en el proyecto web.~~ Ver la corrección en G.
 
 ## Validación
 

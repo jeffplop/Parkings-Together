@@ -19,13 +19,14 @@ updates:
 
     groups:
       # Next.js y React se actualizan juntos: sus versiones están acopladas y
-      # separarlas produce pull requests que no compilan.
+      # separarlas produce pull requests que no compilan. `next` está en las cuatro
+      # apps y en la raíz, y tiene que quedar en la misma versión en las cinco.
       next-react:
         patterns: ["next", "react", "react-dom", "eslint-config-next"]
       # Herramientas de desarrollo agrupadas para no generar ruido de PRs.
       herramientas-dev:
         dependency-type: development
-        patterns: ["jest", "@jest/*", "babel-jest", "@babel/*", "eslint", "@eslint/*", "turbo", "@testing-library/*"]
+        patterns: ["jest", "babel-jest", "@babel/*", "eslint", "turbo", "@playwright/*", "@axe-core/*", "@electric-sql/*"]
 
     ignore:
       # Las versiones mayores se evalúan a mano: implican migración y no deben

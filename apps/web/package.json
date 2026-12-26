@@ -6,22 +6,24 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/api.test.js",
-    "test:unit": "jest",
-    "lint": "next lint --dir . || eslint ."
+    "test": "jest --config ../../jest.config.js apps/web/tests",
+    "lint": "eslint .",
+    "test:e2e": "playwright test",
+    "iconos": "node scripts/iconos.mjs"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.8.0",
     "@parkings/supabase-db": "^1.0.0",
     "leaflet": "^1.9.4",
-    "leaflet.heat": "^0.2.0",
     "leaflet.markercluster": "^1.5.3",
-    "next": "16.2.11",
+    "next": "16.5.3",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "react-hook-form": "^7.76.1",
     "react-hot-toast": "^2.6.0",
-    "swagger-ui-react": "5.32.13",
-    "zod": "^4.4.3"
+    "swagger-ui-dist": "5.36.0",
+    "uqr": "0.1.3"
+  },
+  "devDependencies": {
+    "@fortawesome/fontawesome-free": "6.7.2",
+    "subset-font": "2.10.0"
   }
 }

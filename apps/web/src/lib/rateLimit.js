@@ -1,11 +1,8 @@
-// Rate limiter en memoria, por IP. Compartido por los route handlers que deben
-// protegerse de abuso (signup, chat de soporte con IA, etc.).
+// Límite de uso en memoria, por conexión o por cuenta. Lo usan las rutas que cuestan o que se
+// prestan para abusar.
 //
-// LIMITACIÓN CONOCIDA: el estado vive en memoria del proceso, por lo que en un
-// entorno serverless (Vercel) es "best-effort" — cada instancia/lambda tiene su
-// propio contador y los límites no se comparten entre instancias. Es una mitigación
-// de primera línea contra abuso básico; para límites estrictos en producción usar
-// un store compartido (Upstash/Redis).
+// En Vercel cada instancia del servidor lleva su propia cuenta: frena el abuso simple, no uno
+// serio. Para eso haría falta un contador compartido (Upstash, Redis).
 
 const buckets = new Map();
 

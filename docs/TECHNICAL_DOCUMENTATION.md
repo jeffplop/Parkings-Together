@@ -1,5 +1,7 @@
 # Documentación Técnica — Parkings Together
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. No ejecutes sus comandos ni sus consultas. Lo vigente está en [`apps/web/README.md`](../apps/web/README.md) y [`sql/README.md`](../sql/README.md).
+
 > **Versión:** 1.0  
 > **Fecha:** 2026-06-04  
 > **Proyecto Supabase:** `obthriistwvcutjfrksh` (us-east-2)  
@@ -914,7 +916,6 @@ Turborepo detecta automáticamente las dependencias entre `packages/supabase-db`
 
 ### Checklist pre-producción
 
-- [ ] Rotar `SUPABASE_SERVICE_ROLE_KEY` (ver [sección 19](#19-seguridad--incidentes-y-acciones-requeridas))
 - [ ] Definir `NEXT_PUBLIC_SITE_URL` con el dominio de producción real
 - [ ] Cambiar `TRANSBANK_ENV` a `'production'` si se activa Webpay real
 - [ ] Habilitar **"Leaked password protection"** en Supabase Auth → Settings
@@ -964,43 +965,8 @@ USING (auth.uid() = user_id)
 
 ## 19. Seguridad — Incidentes y Acciones Requeridas
 
-### ⚠️ CRÍTICO: Service Role Key expuesta en historial de git
-
-El `SUPABASE_SERVICE_ROLE_KEY` fue incluido accidentalmente en el commit `e2cdd40`.
-
-**Acciones requeridas ANTES de cualquier despliegue a producción:**
-
-#### 1. Rotar la clave inmediatamente
-
-```
-Supabase Dashboard → Settings → API → Rotate service_role key
-```
-
-Actualizar la nueva clave en todos los entornos (local `.env.local` y Vercel project settings).
-
-#### 2. Purgar el historial de git (opcional pero recomendado)
-
-Usar [BFG Repo-Cleaner](https://rtyley.github.io/bfg-repo-cleaner/) para eliminar la clave del historial:
-
-```bash
-# Instalar BFG
-brew install bfg   # macOS, o descargar el JAR desde la web oficial
-
-# Crear un archivo con el secreto a eliminar
-echo "LA_CLAVE_COMPROMETIDA" > secrets.txt
-
-# Purgar el historial
-bfg --replace-text secrets.txt
-git reflog expire --expire=now --all
-git gc --prune=now --aggressive
-git push --force
-```
-
-> **Nota:** Todos los colaboradores deberán hacer `git clone` fresco tras la purga del historial.
-
-#### 3. Verificar que la clave rotada no está en caché
-
-Revisar en Supabase Dashboard → Logs si hubo accesos no autorizados con la clave comprometida.
+La política vigente está en [`SECURITY.md`](../SECURITY.md) y [`SEGURIDAD.md`](SEGURIDAD.md), y los
+pasos para cambiar una clave, en [`OPERACION.md`](OPERACION.md#rotar-las-claves-de-supabase).
 
 ---
 

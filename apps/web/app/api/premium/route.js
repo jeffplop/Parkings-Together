@@ -1,84 +1,63 @@
+// Archivo: apps/web/app/api/premium/route.js
+//
+//  - GET   plan actual del usuario.
+//  - POST { plan, ciclo }  cambia de plan. Todavía no hay cobro de suscripciones: la
+//    activación es una demostración y deja de estar disponible cuando Webpay pasa a
+//    producción, para que nadie obtenga gratis un plan de pago.
+
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { getServiceSupabase } from '@parkings/supabase-db';
+import { PLANES } from '../../../src/lib/planes';
+import { serverError } from '../../../src/lib/security';
+import { clienteConfiable, getSesion } from '../../../src/lib/sesion';
+import { webpayIsProduction } from '../../../src/lib/webpay';
 
-const PLANES_VALIDOS = ['free', 'pro', 'premium'];
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const PLANES_VALIDOS = new Set(Object.values(PLANES).flat().map((p) => p.id));
 const CICLOS_VALIDOS = ['mensual', 'anual'];
+const fallo = (status, error) => NextResponse.json({ success: false, error }, { status });
 
-/**
- * Devuelve el cliente Supabase autenticado con el JWT del usuario (Bearer),
- * o null si no hay token. Permite leer auth.uid() para identificar al usuario.
- */
-function getUserFromRequest(request) {
-  const auth = request.headers.get('authorization') || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
-  if (!token) return null;
-  const client = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } }
-  );
-  return client;
-}
-
-// GET → plan actual del usuario
 export async function GET(request) {
   try {
-    const client = getUserFromRequest(request);
-    if (!client) return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
+    const sesion = await getSesion(request);
+    if (!sesion) return fallo(401, 'No autenticado.');
 
-    const { data: { user } } = await client.auth.getUser();
-    if (!user) return NextResponse.json({ success: false, error: 'Sesión inválida.' }, { status: 401 });
-
-    const { data, error } = await client
+    const { data, error } = await sesion.db
       .from('perfiles')
       .select('plan, plan_ciclo, plan_desde, rol')
-      .eq('id', user.id)
-      .single();
-
-    if (error) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
-    return NextResponse.json({ success: true, data });
+      .eq('id', sesion.user.id)
+      .maybeSingle();
+    if (error) return serverError(request, error);
+    return NextResponse.json({ success: true, data: data ?? { plan: 'free' } });
   } catch (err) {
-    console.error('[premium GET] Unexpected:', err.message);
-    return NextResponse.json({ success: false, error: 'Error interno del servidor.' }, { status: 500 });
+    return serverError(request, err);
   }
 }
 
-// POST → cambiar de plan (flujo de pago simulado para la demo)
 export async function POST(request) {
   try {
-    const client = getUserFromRequest(request);
-    if (!client) return NextResponse.json({ success: false, error: 'No autenticado.' }, { status: 401 });
+    const sesion = await getSesion(request);
+    if (!sesion) return fallo(401, 'No autenticado.');
 
-    const { data: { user } } = await client.auth.getUser();
-    if (!user) return NextResponse.json({ success: false, error: 'Sesión inválida.' }, { status: 401 });
-
-    const { plan, ciclo } = await request.json();
-    if (!PLANES_VALIDOS.includes(plan)) {
-      return NextResponse.json({ success: false, error: 'Plan inválido.' }, { status: 400 });
-    }
+    const { plan, ciclo } = (await request.json().catch(() => null)) ?? {};
+    if (!PLANES_VALIDOS.has(plan)) return fallo(400, 'Plan inválido.');
+    if (plan !== 'free' && webpayIsProduction()) return fallo(409, 'Los planes de pago todavía no están a la venta.');
     const cicloFinal = CICLOS_VALIDOS.includes(ciclo) ? ciclo : 'mensual';
 
-    // Service role para escribir el perfil de forma fiable (la fila ya es del usuario).
-    const admin = getServiceSupabase();
-    const { error } = await admin
+    // El plan no lo puede escribir el propio usuario: define su comisión.
+    const { error } = await clienteConfiable(sesion.db)
       .from('perfiles')
-      .update({
-        plan,
-        plan_ciclo: cicloFinal,
-        plan_desde: plan === 'free' ? null : new Date().toISOString(),
-      })
-      .eq('id', user.id);
-
-    if (error) return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+      .update({ plan, plan_ciclo: cicloFinal, plan_desde: plan === 'free' ? null : new Date().toISOString() })
+      .eq('id', sesion.user.id);
+    if (error) return serverError(request, error);
 
     return NextResponse.json({
       success: true,
       data: { plan, ciclo: cicloFinal },
-      message: plan === 'free' ? 'Plan cancelado. Volviste al plan Gratis.' : '¡Suscripción activada!',
+      message: plan === 'free' ? 'Plan cancelado. Volviste al plan gratuito.' : 'Plan activado (demostración, sin cobro).',
     });
   } catch (err) {
-    console.error('[premium POST] Unexpected:', err.message);
-    return NextResponse.json({ success: false, error: 'Error interno del servidor.' }, { status: 500 });
+    return serverError(request, err);
   }
 }

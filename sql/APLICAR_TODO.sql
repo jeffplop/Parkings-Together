@@ -1,3 +1,12 @@
+-- HISTÓRICO: no ejecutar. Borra la tabla de favoritos y repone permisos que 017 quitó.
+-- Para crear una base nueva usa 000_esquema_base.sql (ver README.md).
+DO $$
+BEGIN
+  IF to_regclass('public.favoritos') IS NOT NULL THEN
+    RAISE EXCEPTION 'Este archivo es histórico y borraría los favoritos. Lee sql/README.md';
+  END IF;
+END $$;
+
 -- ==================================================================
 -- APLICAR_TODO.sql (v3) — Ejecutar completo en Supabase SQL Editor
 -- Orden: 004 → 005 → 006 → 007 → 008

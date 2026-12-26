@@ -1,5 +1,7 @@
 # Documentación de Persistencia — Parkings Together
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`sql/README.md`](../sql/README.md).
+
 > Describe **cómo y dónde** persiste los datos la plataforma: motor, estrategia
 > de acceso, modelo entidad-relación, tablas, políticas de seguridad (RLS),
 > funciones almacenadas (RPC), *triggers*, *storage* e integridad/concurrencia.
@@ -51,6 +53,8 @@ Expone tres formas de acceso, todas sobre la misma URL de Supabase:
   concurrencia (reservar, confirmar, cancelar, reprogramar, calificar,
   completar) se ejecutan como funciones **PL/pgSQL `SECURITY DEFINER`** que
   serializan el acceso con bloqueos de fila `SELECT … FOR UPDATE` (ver §7 y §10).
+- **Escritura condicionada:** la web mueve una reserva con un solo `UPDATE` que exige el
+  `updated_at` leído antes. Si otro pedido la cambió, no se guarda nada.
 - **RLS por defecto:** todas las tablas de `public` tienen Row Level Security
   activado; el aislamiento entre usuarios se garantiza en la base de datos, no
   sólo en la aplicación.
@@ -285,7 +289,7 @@ control de capacidad.
 | `confirmar_reserva` | `(p_reserva_id uuid)` | `pendiente → confirmada` | Sólo el **arrendador** dueño del estacionamiento |
 | `cancelar_reserva` | `(p_reserva_id uuid)` | Cancela una reserva **instantánea** y libera el cupo (`occupied_spots − 1`) | Sólo el conductor dueño |
 | `cancelar_reserva_pro` | `(p_reserva_id uuid)` | Cancela reserva PRO (`→ cancelada`) | Conductor dueño **o** arrendador del espacio |
-| `reprogramar_reserva` | `(p_reserva_id uuid, p_fecha_inicio ts, p_fecha_fin ts)` | Cambia la ventana revalidando capacidad; vuelve a `pendiente` | Sólo el conductor dueño |
+| `reprogramar_reserva` | `(p_reserva_id uuid, p_fecha_inicio ts, p_fecha_fin ts)` | Cambia la ventana revalidando capacidad; vuelve a `pendiente`. La web lo hace desde `PATCH /api/reservas/manage` | Sólo el conductor dueño |
 | `completar_reserva` | `(p_reserva_id uuid)` | `confirmada/activa → completada` | Conductor **o** arrendador |
 | `calificar_reserva` | `(p_reserva_id uuid, p_calificacion int, p_comentario text)` | Califica reserva `completada` y recalcula `rating`/`reviews_count` | Sólo el conductor dueño |
 | `buscar_estacionamientos_radio` | `(p_lat, p_lng, p_radio_km, p_q, p_comuna, p_pmr, p_precio_max, p_disponible)` | Búsqueda geoespacial **PostGIS** por radio (índice GIST) | Lectura pública |

@@ -1,5 +1,7 @@
 # Funcionalidades implementadas
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. No ejecutes las migraciones en ese orden. Lo vigente está en [`README.md`](../README.md) y [`sql/README.md`](../sql/README.md).
+
 Resumen de las features añadidas y cómo activarlas.
 
 ## Orden de migraciones SQL (Supabase → SQL Editor)

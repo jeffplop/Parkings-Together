@@ -1,22 +1,26 @@
-// Ruta de metadatos de Next.js → genera /manifest.webmanifest.
-// Da soporte PWA básico (instalable, color de tema, modo standalone).
-// Nota: para íconos PWA óptimos añade icon-192.png e icon-512.png en /public
-// y agrégalos al array `icons`. Por ahora se referencia el favicon existente.
+import { NOMBRE } from '../src/lib/sitio';
 
+/** Para instalar el sitio como aplicación. Los PNG salen de public/favicon.svg. */
 export default function manifest() {
   return {
-    name: 'Parkings Together',
+    id: '/',
+    name: NOMBRE,
     short_name: 'Parkings',
-    description: 'Encuentra estacionamientos cerca de ti o publica tu plaza disponible.',
+    description: 'Reserva estacionamiento por hora cerca de donde vas, o arrienda el tuyo.',
+    lang: 'es-CL',
     start_url: '/',
     display: 'standalone',
     background_color: '#020617',
     theme_color: '#020617',
-    lang: 'es-CL',
     categories: ['travel', 'navigation', 'utilities'],
     icons: [
-      { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
-      { src: '/favicon.ico', sizes: 'any', type: 'image/x-icon' },
+      { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+    shortcuts: [
+      { name: 'Buscar estacionamiento', url: '/mapa' },
+      { name: 'Mis reservas', url: '/reservas' },
     ],
   };
 }

@@ -2,6 +2,9 @@
 
 - **Estado:** Aceptada
 - **Fecha:** 2026-07-25
+- **Nota (2026-12-25):** la deuda que se describe aquí se terminó de pagar. No quedan avisos, y las
+  reglas del React Compiler volvieron a ser errores. La única excepción es `ParkingSelector.js`, un
+  componente que ya nadie usa.
 
 ---
 

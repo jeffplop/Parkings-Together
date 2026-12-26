@@ -1,3 +1,5 @@
+-- HISTÓRICO: ya está incluido en 017_reglas_en_la_base.sql. No volver a ejecutarlo (ver README.md).
+
 -- ════════════════════════════════════════════════════════════════════════════
 -- 014 · Recalcular rating / reviews_count desde la realidad
 -- ────────────────────────────────────────────────────────────────────────────

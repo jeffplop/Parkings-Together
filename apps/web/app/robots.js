@@ -1,16 +1,12 @@
-// Ruta de metadatos de Next.js → genera /robots.txt automáticamente.
-// Permite indexar las páginas públicas y bloquea las áreas privadas/API.
+import { SITIO } from '../src/lib/sitio';
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://parkings-web.vercel.app';
-
+/**
+ * Las páginas privadas no se bloquean aquí: llevan `noindex`, y para leerlo el buscador
+ * tiene que poder entrar. De la API solo hacen falta los datos que dibujan el mapa.
+ */
 export default function robots() {
   return {
-    rules: {
-      userAgent: '*',
-      allow: ['/', '/mapa', '/auth'],
-      disallow: ['/api/', '/dashboard', '/profile', '/reservas'],
-    },
-    sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
+    rules: { userAgent: '*', allow: ['/', '/api/mapas/search', '/api/resenas'], disallow: '/api/' },
+    sitemap: `${SITIO}/sitemap.xml`,
   };
 }

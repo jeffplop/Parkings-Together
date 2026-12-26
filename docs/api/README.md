@@ -1,49 +1,37 @@
-# API REST — Parkings Together (Swagger / OpenAPI)
+# API
 
-Especificación de los endpoints de la plataforma. Cubre el **BFF** (rutas de mismo
-origen consumidas por el frontend) y los **microservicios** independientes.
+Hay dos conjuntos de rutas, cada uno con su descripción en formato OpenAPI:
 
-## Archivos
+| Qué | Descripción | Cómo verla |
+| --- | --- | --- |
+| **La API del sitio**, la que se usa | [`apps/web/public/openapi.yaml`](../../apps/web/public/openapi.yaml) | `/api-docs` en el sitio |
+| Microservicios de demostración: `auth`, `ms-mapas` y `ms-reservas` | [`openapi.yaml`](openapi.yaml) | [`index.html`](index.html) |
 
-| Archivo | Descripción |
-|---|---|
-| [`openapi.yaml`](./openapi.yaml) | Especificación OpenAPI 3.0 (fuente de verdad). Incluye esquemas y ejemplos de petición/respuesta. |
-| [`index.html`](./index.html) | Visor **Swagger UI** (carga `openapi.yaml`). Es "el link de la API": página para ver y probar los endpoints. |
-| [`postman_collection.json`](./postman_collection.json) | Colección **Postman** lista para importar. |
+Los microservicios no están desplegados y el sitio no los usa. Muestran la separación en capas y
+el patrón Saga.
 
-## Cómo ver el Swagger
+La descripción del sitio no puede quedar atrás del código: `apps/web/tests/openapi.test.js`
+falla si una ruta o un método está en un lado y no en el otro.
 
-**Opción A — Abrir el visor localmente**
+## Ver la de los microservicios
+
+El navegador no deja que `index.html` lea el archivo `.yaml` si se abre con doble clic. Hay que
+servir la carpeta:
 
 ```bash
-# desde la raíz del repo
-npx http-server docs/api -p 8088
-# luego abrir http://localhost:8088/  (index.html carga openapi.yaml)
+npx http-server docs/api -a 127.0.0.1 -p 8088
 ```
 
-> Abrir `index.html` con doble clic puede fallar por CORS al leer el `.yaml`;
-> por eso se recomienda servirlo con un servidor estático como arriba.
+Después, abre <http://127.0.0.1:8088/>.
 
-**Opción B — Swagger Editor online**
+## Probar con Postman
 
-Pegar el contenido de `openapi.yaml` en <https://editor.swagger.io>.
+Importa [`postman_collection.json`](postman_collection.json). También puedes importar cualquiera
+de los dos archivos OpenAPI.
 
-**Opción C — Postman**
+1. En las variables de la colección, completa `supabase_url` y `clave_publica` (están en Supabase,
+   en **Project Settings → API Keys**), y tu `correo` y `clave`.
+2. Ejecuta **Cuenta → Ingresar**. Guarda el token para las demás.
 
-Importar `postman_collection.json`, definir las variables de entorno
-(`{{bff}}`, `{{auth}}`, `{{mapas}}`, `{{reservas}}`, `{{token}}`) y ejecutar.
-
-## Puertos de los servicios (desarrollo)
-
-| Servicio | App | Puerto | Base |
-|---|---|---|---|
-| Frontend / BFF | `apps/web` | 3000 | `/api/mapas`, `/api/reservas` |
-| Autenticación | `apps/auth` | 3001 | `/api/v1/auth` |
-| Estacionamientos | `apps/ms-mapas` | 3002 | `/api/v1/search` |
-| Reservas | `apps/ms-reservas` | 3003 | `/api/v1/reserve` |
-
-## Autenticación
-
-Las operaciones de escritura requieren `Authorization: Bearer <access_token>`.
-El token JWT se obtiene en `POST /api/v1/auth/login` y las políticas RLS de
-PostgreSQL lo usan para evaluar `auth.uid()`.
+Usa el sitio en local con una base de prueba: las peticiones que crean o cambian algo lo hacen de
+verdad.

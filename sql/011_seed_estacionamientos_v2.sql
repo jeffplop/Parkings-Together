@@ -8,8 +8,9 @@
 --   con el contexto (garajes, calles con autos), no fotos aleatorias.
 -- · Idempotente (NOT EXISTS guard).
 -- · user_id = NULL → plazas del sistema, no aparecen en dashboards de arrendadores.
--- · Para borrar todo el demo:
---     DELETE FROM public.estacionamientos WHERE user_id IS NULL;
+-- · Parten sin nota ni reseñas: esas salen solo de reservas terminadas.
+-- · Para dejar de mostrarlos sin perder sus reservas ni sus pagos:
+--     UPDATE public.estacionamientos SET activo = false WHERE user_id IS NULL;
 -- ============================================================================
 
 INSERT INTO public.estacionamientos
@@ -20,7 +21,7 @@ SELECT
   d.nombre, d.arrendador, d.lat, d.lng,
   ST_SetSRID(ST_MakePoint(d.lng, d.lat), 4326),
   d.comuna, d.direccion, d.descripcion,
-  d.precio_hora, d.total_spots, d.occupied_spots, d.es_pmr, d.rating, d.reviews_count,
+  d.precio_hora, d.total_spots, d.occupied_spots, d.es_pmr, 0, 0,
   d.veh, true, d.photos
 FROM (VALUES
   -- SANTIAGO CENTRO

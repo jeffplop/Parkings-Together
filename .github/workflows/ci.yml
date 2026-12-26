@@ -40,7 +40,7 @@ jobs:
       - name: Instalar dependencias
         # `npm ci` respeta package-lock.json de forma estricta: el CI compila
         # exactamente las mismas versiones que la máquina de desarrollo.
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Cache de Turborepo
         uses: actions/cache@v6
@@ -50,9 +50,9 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
 
       - name: Lint (0 errores exigidos)
-        run: npx eslint . --max-warnings=-1
+        run: npm run lint
 
-      - name: Pruebas unitarias con cobertura
+      - name: Pruebas de lógica y de la API, con cobertura
         run: npx jest --coverage --ci --coverageReporters=text --coverageReporters=lcov --coverageReporters=json-summary
 
       - name: Publicar resumen de cobertura
@@ -78,8 +78,43 @@ jobs:
           path: coverage/
           retention-days: 14
 
+      - name: Pruebas de la base (PostgreSQL dentro de Node)
+        run: npm run test:sql
+
       - name: Build de las 4 aplicaciones
-        run: npx turbo run build
+        run: npm run build
+
+  # ───────────────────────────────────────────────────────────────────────────
+  navegador:
+    name: Recorridos en Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci --ignore-scripts
+
+      # Usa el Chrome que ya trae la máquina de GitHub. No llama a ningún servicio real.
+      - name: Compilar y recorrer el sitio (flujos, accesibilidad y CSP)
+        run: npm run test:e2e -w web
+
+      - name: Guardar los recorridos que fallaron
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: recorridos-que-fallaron
+          path: apps/web/e2e/.resultados
+          include-hidden-files: true
+          retention-days: 7
 
   # ───────────────────────────────────────────────────────────────────────────
   security:
@@ -98,13 +133,13 @@ jobs:
           cache: npm
 
       - name: Instalar dependencias
-        run: npm ci
+        run: npm ci --ignore-scripts
 
-      - name: Auditar (falla ante vulnerabilidades críticas)
-        # Se bloquea solo en `critical`. Las alertas altas vigentes están
-        # analizadas y justificadas una a una en SECURITY.md: son de la cadena
-        # de desarrollo o van dentro de Next.js, y su "arreglo" automático
-        # (bajar a next@9.3.3) sería peor que el problema.
+      # Las que quedan están explicadas en SECURITY.md.
+      - name: Lo que se publica (falla ante alertas altas)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Las herramientas (falla ante alertas críticas)
         run: npm audit --audit-level=critical
 
       - name: Informe de vulnerabilidades (informativo)
@@ -136,13 +171,15 @@ jobs:
   gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [quality, security]
+    needs: [quality, navegador, security]
     if: always()
     steps:
       - name: Verificar resultado de los trabajos previos
+        env:
+          RESULTADOS: "${{ needs.quality.result }} ${{ needs.navegador.result }} ${{ needs.security.result }}"
         run: |
-          if [ "${{ needs.quality.result }}" != "success" ] || [ "${{ needs.security.result }}" != "success" ]; then
-            echo "::error::Quality Gate NO superado (lint/pruebas/build: ${{ needs.quality.result }} · seguridad: ${{ needs.security.result }})"
+          echo "Calidad, navegador y seguridad: $RESULTADOS"
+          if [ "$RESULTADOS" != "success success success" ]; then
+            echo "::error::Quality Gate NO superado."
             exit 1
           fi
-          echo "Quality Gate superado: lint sin errores, 167 pruebas en verde, build 4/4 y auditoría sin críticas."

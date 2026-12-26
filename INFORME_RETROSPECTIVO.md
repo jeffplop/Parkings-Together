@@ -1,4 +1,7 @@
 # Informe Retrospectivo — Parkings Together
+
+> **Documento histórico**, de julio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`README.md`](README.md).
+
 **Asignatura:** Desarrollo Fullstack III  
 **Equipo:** Parkings Together  
 **Fecha:** Julio 2026  

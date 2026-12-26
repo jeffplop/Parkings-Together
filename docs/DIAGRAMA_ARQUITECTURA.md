@@ -1,5 +1,7 @@
 # Diagrama de Arquitectura — Parkings Together
 
+> **Documento histórico**, de junio de 2026. Describe el proyecto como era entonces. Lo vigente está en [`apps/web/README.md`](../apps/web/README.md).
+
 > Documento de arquitectura del sistema. Describe el estilo arquitectónico, los
 > componentes, su despliegue, la comunicación entre servicios y el modelo de
 > seguridad de la plataforma **Parkings Together** (marketplace P2P de

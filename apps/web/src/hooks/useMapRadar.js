@@ -1,166 +1,142 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { api } from '../lib/api';
-import { useRouter } from 'next/navigation';
-import { useGeolocation } from './useGeolocation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@parkings/supabase-db';
-import { toast } from 'react-hot-toast';
+import { api, mensajeDeError } from '../lib/api';
+import { distanciaKm } from '../lib/distancia';
+import { aplicarCambio } from '../lib/lugares';
+import { useGeolocation } from './useGeolocation';
 
+const ESPERA_MS = 300;
+/** ~100 m: suficiente para buscar, permite reutilizar respuestas y no revela el punto exacto. */
+const redondear = (n) => Math.round(n * 1000) / 1000;
+
+/**
+ * Estacionamientos que se ven en el mapa.
+ *
+ * Hay dos puntos distintos: `ubicacion` es dónde está la persona (solo mueve su marcador)
+ * y `centro` es dónde se busca. El centro sigue a la persona hasta que elige otro lugar:
+ * así el mapa no salta mientras alguien lo explora.
+ *
+ * La búsqueda es por radio alrededor del centro o, si hay `nacional`, por filtros en todo
+ * el país.
+ */
 export function useMapRadar() {
-  const { location: gpsLoc, locationSource, userProfile } = useGeolocation();
-  // locOverride is cleared after one load cycle so live GPS resumes automatically
-  const [locOverride, setLocOverride] = useState(null);
-  const userLoc = locOverride || gpsLoc;
-  const [parkings, setParkings] = useState([]);
-  const [radius, setRadius] = useState(5);
-  const [sortOption, setSortOption] = useState('cercania');
-  const [selectedSpot, setSelectedSpot] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { ubicacion, fuente, pedir } = useGeolocation();
+  const [elegidoPorPersona, setElegidoPorPersona] = useState(null);
+  const [inicial, setInicial] = useState(null);
+  const [radio, setRadio] = useState(5);
+  const [nacional, setNacional] = useState(null);
+  const [resultado, setResultado] = useState({ lugares: [], cargando: true, error: null });
+  const [seleccionado, setSeleccionado] = useState(null);
+  const [intento, setIntento] = useState(0);
+  const pedidoActual = useRef(0);
 
-  const [isReserving, setIsReserving] = useState(false);
-  const [reserveStep, setReserveStep] = useState(0);
-  const [reserveError, setReserveError] = useState(null);
-  const [tempLocks, setTempLocks] = useState(new Set());
+  // El centro automático cambia solo cuando mejora la fuente (IP → red → GPS), no con cada
+  // lectura del GPS.
+  if (fuente && inicial?.fuente !== fuente) setInicial({ fuente, ...ubicacion });
+  const centro = elegidoPorPersona ?? inicial;
 
-  const router = useRouter();
+  const zona = useRef(null);
+  useEffect(() => {
+    zona.current = nacional ? null : { centro, radio };
+  });
 
-  const fetchRadar = async (r, lat, lng) => {
-    try {
-      const res = await fetch(`/api/mapas/search?radius=${r}&lat=${lat}&lng=${lng}`, { cache: 'no-store' });
-      const data = await res.json();
-      return data.success ? data.data : [];
-    } catch { return []; }
-  };
+  const lat = centro ? redondear(centro.lat) : null;
+  const lng = centro ? redondear(centro.lng) : null;
+  useEffect(() => {
+    if (!nacional && lat === null) return undefined;
+    const numero = ++pedidoActual.current;
+    const reloj = setTimeout(async () => {
+      setResultado((r) => ({ ...r, cargando: true }));
+      const res = await api.mapas.buscar(nacional ?? { lat, lng, radius: radio });
+      if (numero !== pedidoActual.current) return; // llegó tarde: ya se pidió otra cosa
+      const fallo = !res.success || res.degraded;
+      setResultado((r) =>
+        fallo
+          ? { ...r, cargando: false, error: mensajeDeError(res, 'No pudimos cargar los estacionamientos.') }
+          : { lugares: res.data, cargando: false, error: null },
+      );
+    }, ESPERA_MS);
+    return () => clearTimeout(reloj);
+  }, [nacional, lat, lng, radio, intento]);
 
-  const debounceRef = useRef(null);
-
-  const loadParkings = useCallback(async (r, lat, lng) => {
-    setLoading(true);
-    const effectiveRadius = parseInt(r) === 100 ? 9999 : r;
-    const data = await fetchRadar(effectiveRadius, lat, lng);
-    setParkings(data);
-    setLoading(false);
+  // Cambios en vivo: cupos, precios y lugares nuevos. De los que se dejan de publicar solo se
+  // entera su anfitrión (sql/017); los demás los pierden de vista en la siguiente búsqueda.
+  useEffect(() => {
+    // El aviso de un lugar nuevo no dice dónde queda (sql/017): se pide a la API.
+    const agregar = async (id) => {
+      const z = zona.current;
+      if (!z?.centro) return;
+      const { success, data: lugar } = await api.mapas.porId(id);
+      if (!success || distanciaKm(z.centro.lat, z.centro.lng, lugar.lat, lugar.lng) > z.radio) return;
+      setResultado((r) => (r.lugares.some((p) => p.id === id) ? r : { ...r, lugares: [...r.lugares, lugar] }));
+    };
+    const canal = supabase
+      .channel('estacionamientos-en-vivo')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'estacionamientos' }, ({ eventType, new: fila, old }) => {
+        if (eventType === 'INSERT') {
+          void agregar(fila.id);
+          return;
+        }
+        const quitar = eventType === 'DELETE' || fila.activo === false;
+        const id = eventType === 'DELETE' ? old.id : fila.id;
+        setSeleccionado((s) => (s?.id !== id ? s : quitar ? null : aplicarCambio(s, fila)));
+        setResultado((r) => ({
+          ...r,
+          lugares: quitar ? r.lugares.filter((p) => p.id !== id) : r.lugares.map((p) => aplicarCambio(p, fila)),
+        }));
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(canal);
+    };
   }, []);
 
-  useEffect(() => {
-    // Debounce location/radius changes by 400ms to prevent API flooding
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      loadParkings(radius, userLoc.lat, userLoc.lng);
-      // Clear override after first load so live GPS resumes
-      if (locOverride) setLocOverride(null);
-    }, 400);
+  // La distancia se calcula desde el punto exacto, que no sale del navegador.
+  const lugares = useMemo(
+    () => (centro ? resultado.lugares.map((p) => ({ ...p, km: distanciaKm(centro.lat, centro.lng, p.lat, p.lng) })) : resultado.lugares),
+    [resultado.lugares, centro],
+  );
 
-    // ─── WEBSOCKETS REALTIME SUBSCRIPTION ───
-    const channel = supabase
-      .channel('public:estacionamientos')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'estacionamientos' },
-        (payload) => {
-          if (payload.eventType === 'UPDATE') {
-            setParkings((current) =>
-              current.map((p) => (p.id === payload.new.id ? { ...p, ...payload.new } : p))
-            );
-            setSelectedSpot((current) =>
-              current?.id === payload.new.id ? { ...current, ...payload.new } : current
-            );
-          } else if (payload.eventType === 'INSERT') {
-            setParkings((current) => [...current, payload.new]);
-          } else if (payload.eventType === 'DELETE') {
-            setParkings((current) => current.filter((p) => p.id !== payload.old.id));
-            setSelectedSpot((current) => current?.id === payload.old.id ? null : current);
-          }
-        }
-      )
-      .subscribe();
+  const irA = useCallback((punto) => {
+    setNacional(null);
+    setElegidoPorPersona({ lat: Number(punto.lat), lng: Number(punto.lng), nombre: punto.nombre });
+  }, []);
 
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      supabase.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [radius, userLoc.lat, userLoc.lng]);
+  /** Vuelve a la posición de la persona. Devuelve false si no hay permiso para usar el GPS. */
+  const volverAMi = useCallback(async () => {
+    const punto = await pedir();
+    if (punto) irA(punto);
+    return Boolean(punto);
+  }, [pedir, irA]);
 
-  // ── Realtime subscription for spot_locks on current selectedSpot parking ──
-  useEffect(() => {
-    if (!selectedSpot) { setTempLocks(new Set()); return; }
-
-    const load = async () => {
-      try {
-        const res = await fetch(`/api/mapas/locks?estacionamientoId=${selectedSpot.id}`);
-        const data = await res.json();
-        if (data.success) setTempLocks(new Set((data.data || []).map(l => l.spot_label)));
-      } catch { /* ignore */ }
-    };
-
-    load();
-    const channel = supabase.channel(`spot-locks-${selectedSpot.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'spot_locks', filter: `estacionamiento_id=eq.${selectedSpot.id}` }, load)
-      .subscribe();
-
-    return () => supabase.removeChannel(channel);
-  }, [selectedSpot?.id]);
-
-  const handleReserve = async ({ spotLabel, durationHours = 1 } = {}) => {
-    const { data: { session: authSession } } = await supabase.auth.getSession();
-    if (!authSession?.user) {
-      router.push('/auth');
-      return { success: false, error: 'No autenticado.' };
-    }
-
-    setIsReserving(true);
-    setReserveError(null);
-    setReserveStep(1);
-
-    try {
-      const check = await api.reservas.verificarDisponibilidad(selectedSpot.id);
-      if (!check.success || !check.available) {
-        throw new Error('El estacionamiento ya no está disponible o está lleno.');
-      }
-
-      setReserveStep(2);
-
-      // +30s buffer absorbs clock skew between client and Postgres now()
-      const startMs = Date.now() + 30_000;
-      const fecha_inicio = new Date(startMs).toISOString();
-      const fecha_fin    = new Date(startMs + durationHours * 3600 * 1000).toISOString();
-
-      const resData = await api.reservas.crearReserva({
-        parking_id: selectedSpot.id,
-        user_id: authSession.user.id,
-        spot_label: spotLabel,
-        duration_hours: durationHours,
-        fecha_inicio,
-        fecha_fin,
-      });
-
-      if (!resData.success) {
-        throw new Error(resData.error || 'No se pudo completar la reserva.');
-      }
-
-      setReserveStep(3);
-      loadParkings(radius, userLoc.lat, userLoc.lng);
-
-      setTimeout(() => {
-        setIsReserving(false);
-        setReserveStep(0);
-        setSelectedSpot(null);
-      }, 3000);
-
-      toast.success('¡Plaza reservada con éxito!');
-      return { success: true };
-    } catch (err) {
-      setReserveError(err.message);
-      setIsReserving(false);
-      setReserveStep(0);
-      toast.error(err.message || 'No se pudo completar la reserva.');
-      return { success: false, error: err.message };
-    }
-  };
+  /** Abre un estacionamiento por su id, esté donde esté. Devuelve el error, si lo hay. */
+  const abrir = useCallback(
+    async (id) => {
+      const res = await api.mapas.porId(id);
+      if (!res.success) return mensajeDeError(res, 'No pudimos abrir ese estacionamiento. Inténtalo de nuevo.');
+      irA(res.data);
+      setSeleccionado(res.data);
+      return null;
+    },
+    [irA],
+  );
 
   return {
-    state: { userLoc, locationSource, parkings, radius, sortOption, selectedSpot, loading, mobileMenuOpen, isReserving, reserveStep, reserveError, userProfile, tempLocks },
-    actions: { setRadius, setSortOption, setSelectedSpot, setMobileMenuOpen, handleReserve, setParkingsOverride: setParkings, setLocationOverride: setLocOverride }
+    ubicacion,
+    fuente,
+    centro,
+    radio,
+    nacional,
+    lugares,
+    cargando: resultado.cargando,
+    error: resultado.error,
+    seleccionado,
+    setRadio,
+    setSeleccionado,
+    buscarEnChile: setNacional,
+    irA,
+    volverAMi,
+    abrir,
+    reintentar: () => setIntento((n) => n + 1),
   };
 }

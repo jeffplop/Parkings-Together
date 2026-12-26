@@ -1,3 +1,5 @@
+-- HISTÓRICO: ya está incluido en 017_reglas_en_la_base.sql. No volver a ejecutarlo (ver README.md).
+
 -- ════════════════════════════════════════════════════════════════════════════
 -- 015 · Idempotencia de pagos a nivel de base de datos
 -- ────────────────────────────────────────────────────────────────────────────
